@@ -1,0 +1,47 @@
+.mahjong-tile-2d {
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.14s ease;
+  user-select: none;
+}
+.mahjong-tile-2d:hover {
+  transform: translateY(-5px);
+}
+canvas#webgl-table-canvas {
+  touch-action: none;
+  cursor: grab;
+}
+canvas#webgl-table-canvas.hovering-tile {
+  cursor: pointer;
+}
+.speech-bubble {
+  position: relative;
+  background: rgba(8, 26, 18, 0.92);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  border-radius: 0.75rem;
+  padding: 0.35rem 0.65rem;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+}
+.speech-bubble::after {
+  content: '';
+  position: absolute;
+  border-width: 6px;
+  border-style: solid;
+}
+.bubble-left::after {
+  top: 50%;
+  right: -12px;
+  transform: translateY(-50%);
+  border-color: transparent transparent transparent rgba(8, 26, 18, 0.92);
+}
+.bubble-top::after {
+  bottom: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-color: rgba(8, 26, 18, 0.92) transparent transparent transparent;
+}
+.bubble-right::after {
+  top: 50%;
+  left: -12px;
+  transform: translateY(-50%);
+  border-color: transparent rgba(8, 26, 18, 0.92) transparent transparent;
+}
