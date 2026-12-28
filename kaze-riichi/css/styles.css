@@ -45,3 +45,40 @@ canvas#webgl-table-canvas.hovering-tile {
   transform: translateY(-50%);
   border-color: transparent rgba(8, 26, 18, 0.92) transparent transparent;
 }
+.ceremony-die-2d {
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  background: linear-gradient(155deg, #fffdf8 0%, #f3efe4 70%, #e3dccb 100%);
+  border: 1px solid rgba(15, 23, 42, 0.25);
+  border-bottom: 3px solid #c9beaa;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.9);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  place-items: center;
+  padding: 4px;
+  flex-shrink: 0;
+}
+.ceremony-die-pip {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #14171a;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+.ceremony-die-pip-red {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: #d61a26;
+  box-shadow: inset 0 1px 1.5px rgba(90, 0, 0, 0.55);
+}
+@keyframes ceremonyDieWobble {
+  0%   { transform: rotate(-10deg) translateY(-2px) scale(0.96); }
+  50%  { transform: rotate(9deg) translateY(1px) scale(1.04); }
+  100% { transform: rotate(-7deg) translateY(-1px) scale(0.98); }
+}
+.ceremony-die-rolling {
+  animation: ceremonyDieWobble 0.22s ease-in-out infinite alternate;
+}

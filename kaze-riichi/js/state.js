@@ -61,8 +61,8 @@ function getPhotoAtlasCoords(t34, isAka = false) {
   } else if (t34 >= 27 && t34 <= 33) {
     row = 3; col = t34 - 27;
   }
-  const insetU = 0.08;
-  const insetV = 0.08;
+  const insetU = 0.04;
+  const insetV = 0.04;
   const uOff = (col + insetU) / PHOTO_COLS;
   const vOff = (row + insetV) / PHOTO_ROWS;
   return { col, row, uOff, vOff };
@@ -132,7 +132,7 @@ const tweenGroup = {
 // -------------------------------------------------------------------------
 // 8. GAMEPLAY STATE, PERSONAS & COMPLETE PHYSICAL WALLS & DISCARDS
 // -------------------------------------------------------------------------
-const PLAYER_NAMES = ['YOU', 'Takahashi', 'Mutou', 'Seto'];
+const PLAYER_NAMES = ['YOU', 'Takahashi', 'Mutou', 'Jounouchi'];
 const BOT_TURN_GAP_MS = 320;
 const BOT_POST_DRAW_DELAY_MS = 460;
 const BOT_POST_CALL_DELAY_MS = 460;
@@ -169,11 +169,11 @@ const BOT_PERSONAS = {
     pushBase: 0.38, safetyBase: 0.58, riichiMinLiveOuts: 1, damaWhenLeadHan: 5, alwaysRiichiClosed: true
   },
   3: {
-    name: 'Seto',
+    name: 'Jounouchi',
     color: 'emerald',
     windBg: 'bg-emerald-800',
     scoreCls: 'text-emerald-400',
-    title: 'Seto // Doyers St. Club',
+    title: 'Jounouchi // Doyers St. Club',
     tag: 'Shibori & Betaori',
     baseDesc: 'Doyers St. Club • Hoards safe honors early, sets silent Damaten traps, and locks into full Betaori vs. threats.',
     openingLine: '"Quiet table so far. Watching the rivers before committing."',
@@ -207,6 +207,7 @@ const state = {
   hoveredHandIdx: -1,
   hoverLiftProgress: new Array(14).fill(0),
   discardAnim: null,
+  diceAnim: null,
   wall: [],
   doraIndicator: null,
   kanDoraIndicators: [],

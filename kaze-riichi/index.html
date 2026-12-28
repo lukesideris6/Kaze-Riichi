@@ -27,7 +27,6 @@
               NYC PARLOR EDITION
             </span>
           </div>
-          <p class="text-xs text-emerald-200/70">Solid 3D PBR Tiles • Physical King's Wall with Dora • Central AMOS Console</p>
         </div>
       </div>
 
@@ -51,31 +50,31 @@
       <!-- AUDIO, TABLE STYLE & SENSEI TOGGLES -->
       <div class="flex flex-wrap items-center gap-1.5">
         <button onclick="startAnimatedNewGame(true)" id="btn-new-game" class="px-3 py-1 rounded-lg text-xs font-extrabold bg-amber-500 text-black border border-amber-300 hover:bg-amber-400 transition shadow-md">
-          🆕 New Game (配牌)
+          配牌 - New Game
         </button>
         <button onclick="toggleTableStyle()" id="btn-table-style" title="Toggle between Classic Felt Board and Sculpted Green AMOS REX III Swirl Plastic Table" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 hover:bg-emerald-500/35 transition shadow">
-          🀄 Table: Classic Felt
+          Table: Classic Felt
         </button>
         <button onclick="toggleBgStyle()" id="btn-bg-style" title="Toggle between GameCube Vaporwave Background and Classic Dark Void" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-purple-500/20 text-purple-200 border border-purple-400/50 hover:bg-purple-500/35 transition shadow">
-          ✨ Bg: Vaporwave
+          Bg: Vaporwave
         </button>
         <button onclick="toggleAudio()" id="btn-audio" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25">
           🔊 Clacks: ON
         </button>
         <button onclick="toggleSensei()" id="btn-sensei" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25">
-          ✨ Sensei HUD: ON
+          Sensei HUD: ON
         </button>
         <button onclick="openArticlesModal('defense')" id="btn-articles-header" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25">
-          📚 Articles
+          Articles
         </button>
       </div>
     </header>
 
     <!-- DEAL HAND PRESETS BAR (OUTSIDE 3D VIEWPORT) -->
-    <div class="bg-[#051c13]/90 border border-emerald-500/30 rounded-xl px-3 py-1.5 shadow-lg flex flex-wrap items-center justify-between gap-2 text-white">
+    <div class="bg-[#051c13]/90 border border-emerald-500/30 rounded-xl px-3 py-1.5 shadow-lg flex flex-col gap-1.5 text-white">
       <div class="flex items-center gap-2">
         <span class="text-xs font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
-          <span>🀄 Hand Presets:</span>
+          <span>Hand Presets:</span>
         </span>
         <div class="flex flex-wrap items-center gap-1.5">
           <button onclick="startNewHand('random')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-950/80 text-emerald-200 border border-emerald-500/40 hover:bg-emerald-800 transition shadow">
@@ -91,7 +90,7 @@
             🐉 Dora Mangan
           </button>
           <button onclick="startNewHand('kokushi')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-purple-500/25 text-purple-300 border border-purple-400/50 hover:bg-purple-500/35 transition shadow">
-            👑 Kokushi Yakuman
+            👑 Kokushi Musou
           </button>
           <button onclick="startNewHand('daisangen')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-400/50 hover:bg-emerald-500/35 transition shadow">
             🐲 Daisangen
@@ -104,7 +103,7 @@
 
       <div class="flex items-center gap-2 text-xs font-mono text-emerald-300/80">
         <span>開門 Break:</span>
-        <span id="deck-break-tag" class="px-2 py-0.5 rounded bg-emerald-950 border border-emerald-500/30 text-amber-400 font-bold">North Wall (Stack 7)</span>
+        <span id="deck-break-tag" class="text-amber-400 font-bold">North Wall</span>
       </div>
     </div>
 
@@ -115,9 +114,9 @@
 
 
       <!-- TOP-RIGHT SCORE HUD (Click to Toggle Between 4-Seat Compass & Compact Column View) -->
-      <div id="amos-console-hud-2d" onclick="toggleScoreHudCompact()" title="Click to toggle compact column view" class="absolute top-2.5 right-2.5 z-20 pointer-events-auto cursor-pointer bg-[#051810]/95 hover:border-emerald-400/70 transition-all backdrop-blur-md border border-emerald-500/40 rounded-2xl p-2.5 shadow-2xl w-[368px] text-white select-none">
+      <div id="amos-console-hud-2d" onclick="toggleScoreHudCompact()" title="Click to toggle compact column view" class="absolute top-2.5 right-2.5 z-20 pointer-events-auto cursor-pointer text-white select-none">
         <!-- EXPANDED VIEW: 4-Seat Compass Layout matching physical console -->
-        <div id="hud2d-expanded-view" class="relative w-[348px] h-52 mx-auto bg-[#020b07] rounded-xl border border-emerald-500/30 p-2 flex flex-col justify-between items-center shadow-inner">
+        <div id="hud2d-expanded-view" class="relative w-[348px] h-52 mx-auto bg-[#020b07] rounded-md border border-emerald-500/30 hover:border-emerald-400/70 transition-all p-2 flex flex-col justify-between items-center shadow-2xl">
           
           <!-- TOP: SEAT 2 (MUTOU) -->
           <div id="hud2d-seat-2" class="relative w-full flex items-center justify-between px-3 py-1.5 rounded-lg bg-[#04150e] border border-zinc-700/60 transition shadow-sm">
@@ -131,13 +130,13 @@
             </div>
           </div>
 
-          <!-- MIDDLE ROW: LEFT (SEAT 3: SETO) | CENTER DISPLAY | RIGHT (SEAT 1: TAKAHASHI) -->
+          <!-- MIDDLE ROW: LEFT (SEAT 3: JOUNOUCHI) | CENTER DISPLAY | RIGHT (SEAT 1: TAKAHASHI) -->
           <div class="w-full flex items-center justify-between gap-2 my-auto">
-            <!-- LEFT: SEAT 3 / SETO -->
+            <!-- LEFT: SEAT 3 / JOUNOUCHI -->
             <div id="hud2d-seat-3" class="relative w-[104px] flex flex-col items-center justify-center py-1.5 px-1 rounded-lg bg-[#04150e] border border-zinc-700/60 transition shadow-sm">
               <div class="flex items-center gap-1 w-full justify-center">
                 <span id="hud2d-wind-3" class="w-4 h-4 shrink-0 rounded bg-emerald-950 text-emerald-300 font-black flex items-center justify-center text-[9px] border border-emerald-500/40">北</span>
-                <span id="hud2d-name-3" class="text-[10.5px] font-bold text-zinc-200 truncate">Seto</span>
+                <span id="hud2d-name-3" class="text-[10.5px] font-bold text-zinc-200 truncate">Jounouchi</span>
                 <span id="hud2d-oya-3" class="px-1 py-0.5 rounded bg-amber-500 text-black font-black text-[8px] leading-none shrink-0 shadow hidden">親</span>
               </div>
               <span id="hud2d-score-3" class="font-mono font-bold text-xs text-emerald-400 mt-1 whitespace-nowrap">25,000</span>
@@ -145,7 +144,6 @@
 
             <!-- CENTER CORE: CALLIGRAPHY ROUND & TILES COUNTER -->
             <div class="flex-1 h-[86px] bg-gradient-to-b from-[#082217] to-[#03110a] rounded-xl border-2 border-amber-400/80 px-1 py-1 flex flex-col items-center justify-center shadow-md text-center z-10 min-w-0">
-              <div class="text-[8px] text-amber-400/80 font-bold uppercase tracking-wider">ROUND</div>
               <div id="hud2d-round-text" class="text-base font-black text-amber-300 font-serif tracking-wider whitespace-nowrap">東一局</div>
               <div class="flex items-center justify-center gap-1.5 mt-0.5 whitespace-nowrap">
                 <!-- 100-pt Honba Stick (2x4 = 8 black dots) + Count -->
@@ -174,7 +172,7 @@
                 </div>
               </div>
               <!-- Wall Remaining Count (Nokori) -->
-              <span id="hud2d-remaining" class="text-[10px] font-mono text-emerald-400 font-bold mt-0.5 whitespace-nowrap">残 69</span>
+              <span id="hud2d-remaining" class="text-[10px] font-mono text-emerald-400 font-bold mt-0.5 whitespace-nowrap"><span class="text-[13px] leading-none">残</span> 69</span>
             </div>
 
             <!-- RIGHT: SEAT 1 / TAKAHASHI -->
@@ -191,23 +189,22 @@
           <!-- BOTTOM: SEAT 0 / YOU -->
           <div id="hud2d-seat-0" class="relative w-full flex items-center justify-between px-3 py-1.5 rounded-lg bg-[#062417] border border-emerald-400/80 transition shadow">
             <div class="flex items-center gap-2">
-              <span id="hud2d-wind-0" class="w-4 h-4 rounded bg-emerald-950 text-emerald-300 font-black flex items-center justify-center text-[9px] border border-emerald-500/40 shadow">東</span>
+              <span id="hud2d-wind-0" class="w-4 h-4 rounded bg-zinc-800 text-zinc-200 font-black flex items-center justify-center text-[9px] border border-zinc-400/50 shadow">東</span>
               <span id="hud2d-name-0" class="text-xs font-black text-amber-300">YOU</span>
             </div>
             <div class="flex items-center gap-2">
               <span id="hud2d-oya-0" class="px-1.5 py-0.5 rounded bg-amber-500 text-black font-black text-[9px] tracking-tight shadow hidden">親</span>
-              <span id="hud2d-score-0" class="font-mono font-extrabold text-xs text-emerald-300">25,000</span>
+              <span id="hud2d-score-0" class="font-mono font-extrabold text-xs text-zinc-200">25,000</span>
             </div>
           </div>
 
         </div>
 
         <!-- COMPACT COLUMN VIEW (Round, Tiles, Honba, Pot, Player Scores stacked in a column) -->
-        <div id="hud2d-compact-view" class="hidden w-[176px] bg-[#020b07] rounded-xl border border-emerald-500/30 p-2 flex flex-col gap-1.5 shadow-inner text-xs">
+        <div id="hud2d-compact-view" class="hidden w-[176px] bg-[#020b07] rounded-md border border-emerald-500/30 hover:border-emerald-400/70 transition-all p-2 flex flex-col gap-1.5 shadow-2xl text-xs">
           <!-- Round, Tiles, Honba Stick, Pot Stick Column Block -->
           <div class="bg-gradient-to-b from-[#082217] to-[#03110a] rounded-lg border border-amber-400/80 px-2 py-1.5 flex flex-col gap-1 shadow-md">
-            <div class="flex items-center justify-between">
-              <span class="text-[8px] text-amber-400/80 font-bold uppercase tracking-wider">Round</span>
+            <div class="flex items-center justify-center">
               <span id="hud2d-col-round" class="text-xs font-black text-amber-300 font-serif tracking-wider">東一局</span>
             </div>
             <div class="flex items-center justify-between pt-0.5 border-t border-emerald-500/20">
@@ -234,7 +231,7 @@
               <span id="hud2d-col-pot" class="text-xs font-mono text-amber-300 font-bold">0</span>
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-[10px] text-emerald-400/80 font-bold">残</span>
+              <span class="text-xs leading-none text-emerald-400/80 font-bold">残</span>
               <span id="hud2d-col-remaining" class="text-xs font-mono text-emerald-400 font-bold">69</span>
             </div>
           </div>
@@ -282,11 +279,11 @@
             <div id="result-fu-breakdown" class="text-[11px] p-2 rounded-lg bg-black/30 border border-white/10 text-zinc-300 space-y-0.5"></div>
           </div>
           <div class="pt-2 border-t border-white/10 flex flex-wrap gap-2 shrink-0">
-            <button onclick="closeResultAndDeal('random', true)" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition">
-              Next Round (Next 局)
-            </button>
             <button onclick="toggleInspectTable(true)" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-300 font-bold text-xs transition">
               👁️ View Table (卓を見る)
+            </button>
+            <button onclick="closeResultAndDeal('random', true)" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition">
+              Next Round (Next 局)
             </button>
           </div>
         </div>
@@ -317,7 +314,7 @@
         <div class="flex items-center justify-between border-b border-emerald-500/20 pb-2">
           <div class="flex items-center gap-2">
             <h2 class="font-bold text-sm text-white flex items-center gap-1.5">
-              <span>🧠 Sensei X-Ray Coach</span>
+              <span>雀聖 Jansei Coach</span>
             </h2>
             <div class="flex items-center rounded-lg bg-black/40 p-0.5 border border-emerald-500/30 text-xs">
               <button onclick="switchSenseiTab('live')" id="tab-btn-live" class="px-2.5 py-0.5 rounded font-bold bg-emerald-600 text-white shadow transition">
@@ -330,7 +327,7 @@
           </div>
           <div class="flex items-center gap-1.5">
             <button onclick="toggleHandShapes()" id="btn-toggle-shapes" class="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-600 text-white border border-emerald-400/50 shadow transition" title="Toggle 5-Block Melds & Shapes Breakdown">
-              🧩 Shapes
+              Shapes
             </button>
             <button onclick="openArticlesModal('furiten')" id="coach-furiten-badge" class="hidden text-[11px] font-extrabold px-2 py-0.5 rounded bg-rose-950/90 text-rose-300 border border-rose-500/70 shadow hover:bg-rose-900 transition cursor-pointer" title="振聴 (フリテン) active — ツモ only. Click to read the 振聴 guide.">⚠️ 振聴 FURITEN (ツモ Only)</button>
             <span id="coach-shanten-tag" class="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">1-向聴 (シャンテン)</span>
@@ -340,7 +337,7 @@
         <!-- VIEW 1: LIVE UKEIRE COACH (DEFAULT) -->
         <div id="sensei-view-live" class="space-y-2">
           <div id="sensei-hand-blocks" class="p-2 rounded-xl bg-[#041a10] border border-emerald-500/25 space-y-1.5"></div>
-          <p class="text-xs text-emerald-200/70">Real-Time 受け入れ (うけいれ) (Tile Acceptance) • Click any recommendation or hand tile to discard</p>
+          <p class="text-xs text-emerald-200/70">Real-Time 受け入れ Tile Acceptance • Click any recommendation or hand tile to discard</p>
           <div id="sensei-top-discards" class="space-y-1.5"></div>
         </div>
 

@@ -56,26 +56,35 @@ function updateCenterConsoleTexture() {
     ctx.fill();
     ctx.stroke();
 
-    // Wind badge
+    // Wind badge (matches 2D HUD seat icon colors in update2DConsoleHud)
+    const seatBadgeColors = [
+      { bg: '#27272a', border: 'rgba(161, 161, 170, 0.5)', text: '#e4e4e7' }, // Seat 0: light gray
+      { bg: '#082f49', border: 'rgba(14, 165, 233, 0.4)', text: '#7dd3fc' },  // Seat 1: sky
+      { bg: '#4c0519', border: 'rgba(244, 63, 94, 0.4)', text: '#fda4af' },   // Seat 2: rose
+      { bg: '#042f2e', border: 'rgba(20, 184, 166, 0.4)', text: '#5eead4' }   // Seat 3: teal
+    ];
+    const badgeStyle = isDealer
+      ? { bg: '#f59e0b', border: '#fcd34d', text: '#000000' }
+      : seatBadgeColors[cfg.seat];
     const badgeSize = 80;
     const bx = px + 20;
     const by = -badgeSize / 2;
 
-    ctx.fillStyle = isDealer ? '#d97706' : '#064e3b';
-    ctx.strokeStyle = isDealer ? '#fde047' : '#34d399';
+    ctx.fillStyle = badgeStyle.bg;
+    ctx.strokeStyle = badgeStyle.border;
     ctx.lineWidth = 4;
     roundRect(ctx, bx, by, badgeSize, badgeSize, 16);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = badgeStyle.text;
     ctx.font = '900 56px "Noto Serif JP", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(windKanji, bx + badgeSize / 2, by + badgeSize / 2 + 2);
 
     // Score String
-    ctx.fillStyle = inRiichi ? '#f43f5e' : (isDealer ? '#fbbf24' : '#6ee7b7');
+    ctx.fillStyle = inRiichi ? '#f43f5e' : (isDealer ? '#fbbf24' : (cfg.seat === 0 ? '#e4e4e7' : '#6ee7b7'));
     ctx.font = '900 68px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -117,13 +126,55 @@ function updateCenterConsoleTexture() {
   ctx.textBaseline = 'middle';
   ctx.fillText(roundKanji, 512, 445);
 
+  // Honba (100-pt, 8 black dots) & Riichi (1,000-pt, 1 red dot) tenbou stick graphics
+  const stickW = 96, stickH = 24, stickY = 532;
+
+  // Honba stick + count
+  const hX = 360;
+  ctx.fillStyle = '#fef3c7';
+  ctx.strokeStyle = '#a1a1aa';
+  ctx.lineWidth = 2.5;
+  roundRect(ctx, hX, stickY, stickW, stickH, 6);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#18181b';
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 4; col++) {
+      ctx.beginPath();
+      ctx.arc(hX + 21 + col * 18, stickY + 8 + row * 8, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.fillStyle = '#e4e4e7';
+  ctx.font = 'bold 34px monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${state.honbaCount || 0}`, hX + stickW + 20, 545);
+
+  // Riichi stick + count
+  const rX = 528;
+  ctx.fillStyle = '#fef3c7';
+  ctx.strokeStyle = '#a1a1aa';
+  ctx.lineWidth = 2.5;
+  roundRect(ctx, rX, stickY, stickW, stickH, 6);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#e11d48';
+  ctx.beginPath();
+  ctx.arc(rX + stickW / 2, stickY + stickH / 2, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fcd34d';
+  ctx.font = 'bold 34px monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${state.riichiSticks || 0}`, rX + stickW + 20, 545);
+
+  // Remaining tiles (Nokori) below the sticks to match the 2D HUD
   ctx.fillStyle = '#34d399';
   ctx.font = 'bold 48px monospace';
-  ctx.fillText(`残 ${state.wallRemainingCount}`, 512, 545);
-
-  ctx.fillStyle = '#9ca3af';
-  ctx.font = 'bold 30px sans-serif';
-  ctx.fillText(`${state.honbaCount}本場  •  供託 ${(state.riichiSticks || 0) * 1000}`, 512, 615);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`残 ${state.wallRemainingCount}`, 512, 618);
 
   if (gl && centerConsoleTex) {
     gl.activeTexture(gl.TEXTURE2);
@@ -320,6 +371,76 @@ let rexRimVao = null;
 let tileIndexCount = 0;
 let rexRimIndexCount = 0;
 
+let diceProg = null;
+let diceVao = null;
+let diceIndexCount = 0;
+const DICE_SIZE = 1.30;
+
+function buildDiceGeometry(size) {
+  const h = size * 0.5;
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const faceVals = [];
+  const indices = [];
+
+  function addFace(p0, p1, p2, p3, norm, val) {
+    const base = positions.length / 3;
+    positions.push(...p0, ...p1, ...p2, ...p3);
+    normals.push(...norm, ...norm, ...norm, ...norm);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    faceVals.push(val, val, val, val);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+
+  // Opposite faces sum to 7: 1(+Y)/6(-Y), 2(+Z)/5(-Z), 3(+X)/4(-X)
+  addFace([-h,  h,  h], [ h,  h,  h], [ h,  h, -h], [-h,  h, -h], [ 0,  1,  0], 1.0);
+  addFace([-h, -h, -h], [ h, -h, -h], [ h, -h,  h], [-h, -h,  h], [ 0, -1,  0], 6.0);
+  addFace([-h, -h,  h], [ h, -h,  h], [ h,  h,  h], [-h,  h,  h], [ 0,  0,  1], 2.0);
+  addFace([ h, -h, -h], [-h, -h, -h], [-h,  h, -h], [ h,  h, -h], [ 0,  0, -1], 5.0);
+  addFace([ h, -h,  h], [ h, -h, -h], [ h,  h, -h], [ h,  h,  h], [ 1,  0,  0], 3.0);
+  addFace([-h, -h, -h], [-h, -h,  h], [-h,  h,  h], [-h,  h, -h], [-1,  0,  0], 4.0);
+
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    faceVals: new Float32Array(faceVals),
+    indices: new Uint16Array(indices)
+  };
+}
+
+function getDieRestBasis(val) {
+  switch (val) {
+    case 1: return { Xaxis: [1, 0, 0], Yaxis: [0, 1, 0], Zaxis: [0, 0, 1] };
+    case 6: return { Xaxis: [1, 0, 0], Yaxis: [0, -1, 0], Zaxis: [0, 0, -1] };
+    case 2: return { Xaxis: [1, 0, 0], Yaxis: [0, 0, -1], Zaxis: [0, 1, 0] };
+    case 5: return { Xaxis: [1, 0, 0], Yaxis: [0, 0, 1], Zaxis: [0, -1, 0] };
+    case 3: return { Xaxis: [0, 1, 0], Yaxis: [-1, 0, 0], Zaxis: [0, 0, 1] };
+    case 4: return { Xaxis: [0, -1, 0], Yaxis: [1, 0, 0], Zaxis: [0, 0, 1] };
+    default: return { Xaxis: [1, 0, 0], Yaxis: [0, 1, 0], Zaxis: [0, 0, 1] };
+  }
+}
+
+function rotateVec3World(v, rx, ry, rz) {
+  let x = v[0], y = v[1], z = v[2];
+  // Rotate around world X
+  let c = Math.cos(rx), s = Math.sin(rx);
+  let y1 = y * c - z * s;
+  let z1 = y * s + z * c;
+  y = y1; z = z1;
+  // Rotate around world Z
+  c = Math.cos(rz); s = Math.sin(rz);
+  let x2 = x * c - y * s;
+  let y2 = x * s + y * c;
+  x = x2; y = y2;
+  // Rotate around world Y
+  c = Math.cos(ry); s = Math.sin(ry);
+  let x3 = x * c + z * s;
+  let z3 = -x * s + z * c;
+  return [x3, y, z3];
+}
+
 // -------------------------------------------------------------------------
 // 6B. AMOS REX III SCULPTED 3D CONTOURED ABS PLASTIC FRAME BUILDER
 // -------------------------------------------------------------------------
@@ -484,6 +605,11 @@ function initWebGL2() {
   gl.depthFunc(gl.LEQUAL);
   gl.disable(gl.CULL_FACE);
 
+  const anisoExt = gl.getExtension('EXT_texture_filter_anisotropic')
+    || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')
+    || gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
+  const maxAniso = anisoExt ? Math.min(16, gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 0;
+
   photoAlbedoTex = gl.createTexture();
   centerConsoleTex = gl.createTexture();
 
@@ -495,6 +621,9 @@ function initWebGL2() {
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    if (anisoExt && maxAniso > 1) {
+      gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, maxAniso);
+    }
     requestTableRedraw();
   };
   img.src = window.TILE_ATLAS_DATA_URI;
@@ -503,6 +632,9 @@ function initWebGL2() {
   gl.bindTexture(gl.TEXTURE_2D, centerConsoleTex);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  if (anisoExt && maxAniso > 1) {
+    gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, maxAniso);
+  }
   updateCenterConsoleTexture();
 
   // SHADER 1: EMERALD TABLE MAT FELT (Classic & AMOS REX III Mat Markings)
@@ -538,11 +670,11 @@ function initWebGL2() {
       vec3 col = base * (0.64 + 0.44 * spotlight) * centerAo;
 
       if (uTableStyle == 1) {
-        // 1. Subtle Automatic Wall-Elevator Hatch Seams along the 4 Wall Slots (around 17.88u - perfectly touching corners)
-        float seamH = step(abs(ap.y - 17.88), 1.35) * step(ap.x, 17.6);
-        float seamV = step(abs(ap.x - 17.88), 1.35) * step(ap.y, 17.6);
-        float borderH = (1.0 - smoothstep(0.0, 0.09, abs(abs(ap.y - 17.88) - 1.32))) * step(ap.x, 17.6);
-        float borderV = (1.0 - smoothstep(0.0, 0.09, abs(abs(ap.x - 17.88) - 1.32))) * step(ap.y, 17.6);
+        // 1. Subtle Automatic Wall-Elevator Hatch Seams strictly under each 17-stack wall (halfLen = 16.575, halfDepth = 1.30)
+        float seamH = step(abs(ap.y - 17.88), 1.28) * step(ap.x, 16.55);
+        float seamV = step(abs(ap.x - 17.88), 1.28) * step(ap.y, 16.55);
+        float borderH = (1.0 - smoothstep(0.0, 0.05, abs(abs(ap.y - 17.88) - 1.24))) * step(ap.x, 16.55);
+        float borderV = (1.0 - smoothstep(0.0, 0.05, abs(abs(ap.x - 17.88) - 1.24))) * step(ap.y, 16.55);
         float hatchEdge = max(borderH, borderV);
         col *= (1.0 - 0.16 * hatchEdge - 0.03 * max(seamH, seamV));
 
@@ -703,7 +835,7 @@ function initWebGL2() {
     out vec3 vWorldPos;
     out vec3 vNormal;
     out vec3 vLocalPos;
-    out vec2 vAtlasUv;
+    out vec2 vAtlasOffset;
     out vec2 vFaceUv;
     out float vIsFrontFace;
     out float vHighlight;
@@ -719,11 +851,10 @@ function initWebGL2() {
 
       if (aUv.x >= 0.0) {
         vIsFrontFace = 1.0;
-        vec2 cellScale = vec2(0.84 / 9.0, 0.84 / 5.0);
-        vAtlasUv = aUvOffset + aUv * cellScale;
+        vAtlasOffset = aUvOffset;
       } else {
         vIsFrontFace = 0.0;
-        vAtlasUv = vec2(0.0);
+        vAtlasOffset = vec2(0.0);
       }
       gl_Position = uProj * uView * wp;
     }
@@ -733,7 +864,7 @@ function initWebGL2() {
     in vec3 vWorldPos;
     in vec3 vNormal;
     in vec3 vLocalPos;
-    in vec2 vAtlasUv;
+    in vec2 vAtlasOffset;
     in vec2 vFaceUv;
     in float vIsFrontFace;
     in float vHighlight;
@@ -752,8 +883,11 @@ function initWebGL2() {
       vec3 N = normalize(vNormal);
 
       if (vIsFrontFace > 0.5 && !isBackSpine) {
-        vec4 photoCol = texture(uAlbedoMap, vAtlasUv);
-        vec2 dEdge = min(vFaceUv, 1.0 - vFaceUv);
+        vec2 shrunkUv = (vFaceUv - 0.5) / 0.95 + 0.5;
+        vec2 cellScale = vec2(0.92 / 9.0, 0.92 / 5.0);
+        vec2 atlasUv = vAtlasOffset + clamp(shrunkUv, 0.0, 1.0) * cellScale;
+        vec4 photoCol = texture(uAlbedoMap, atlasUv, -0.35);
+        vec2 dEdge = min(shrunkUv, 1.0 - shrunkUv);
         float edgeBlend = smoothstep(0.0, 0.05, min(dEdge.x, dEdge.y));
         albedo = mix(ivoryBody, photoCol.rgb, edgeBlend);
       }
@@ -1043,6 +1177,136 @@ function initWebGL2() {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rIdxBuf);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, rexGeom.indices, gl.STATIC_DRAW);
 
+  // SHADER 5: 3D PARLOR DICE (PROCEDURAL PBR + ANTI-ALIASED PIPS)
+  const diceVS = `#version 300 es
+    layout(location=0) in vec3 aPos;
+    layout(location=1) in vec3 aNormal;
+    layout(location=2) in vec2 aUv;
+    layout(location=3) in float aFaceVal;
+    uniform mat4 uProj;
+    uniform mat4 uView;
+    uniform mat4 uModel;
+    out vec3 vWorldPos;
+    out vec3 vNormal;
+    out vec2 vUv;
+    out float vFaceVal;
+    void main() {
+      vec4 wp = uModel * vec4(aPos, 1.0);
+      vWorldPos = wp.xyz;
+      vNormal = normalize(mat3(uModel) * aNormal);
+      vUv = aUv;
+      vFaceVal = aFaceVal;
+      gl_Position = uProj * uView * wp;
+    }
+  `;
+  const diceFS = `#version 300 es
+    precision highp float;
+    in vec3 vWorldPos;
+    in vec3 vNormal;
+    in vec2 vUv;
+    in float vFaceVal;
+    uniform vec3 uCameraPos;
+    out vec4 fragColor;
+
+    float pip(vec2 p, vec2 c, float r) {
+      float d = length(p - c);
+      return 1.0 - smoothstep(r - 0.035, r + 0.02, d);
+    }
+
+    void main() {
+      vec2 p = (vUv - 0.5) * 2.0;
+      float edgeDist = max(abs(p.x), abs(p.y));
+      float bevelShade = 1.0 - 0.14 * smoothstep(0.84, 1.0, edgeDist);
+
+      vec3 bodyCol = vec3(0.98, 0.97, 0.94) * bevelShade;
+      float o = 0.48;
+      float r = 0.185;
+      float mask = 0.0;
+      vec3 pipCol = vec3(0.08, 0.09, 0.10);
+
+      int f = int(floor(vFaceVal + 0.5));
+      if (f == 1) {
+        mask = pip(p, vec2(0.0, 0.0), 0.30);
+        pipCol = vec3(0.84, 0.10, 0.15);
+      } else if (f == 2) {
+        mask = max(pip(p, vec2(-o, -o), r), pip(p, vec2(o, o), r));
+      } else if (f == 3) {
+        mask = max(pip(p, vec2(-o, -o), r), max(pip(p, vec2(0.0, 0.0), r), pip(p, vec2(o, o), r)));
+      } else if (f == 4) {
+        mask = max(
+          max(pip(p, vec2(-o, -o), r), pip(p, vec2(o, -o), r)),
+          max(pip(p, vec2(-o,  o), r), pip(p, vec2(o,  o), r))
+        );
+      } else if (f == 5) {
+        mask = max(
+          max(pip(p, vec2(-o, -o), r), pip(p, vec2(o, -o), r)),
+          max(max(pip(p, vec2(-o, o), r), pip(p, vec2(o, o), r)), pip(p, vec2(0.0, 0.0), r))
+        );
+      } else {
+        mask = max(
+          max(pip(p, vec2(-o, -o), r), pip(p, vec2(-o, 0.0), r)),
+          max(
+            max(pip(p, vec2(-o, o), r), pip(p, vec2(o, -o), r)),
+            max(pip(p, vec2(o, 0.0), r), pip(p, vec2(o, o), r))
+          )
+        );
+      }
+
+      vec3 albedo = mix(bodyCol, pipCol, mask);
+
+      vec3 N = normalize(vNormal);
+      vec3 L = normalize(vec3(0.25, 0.86, 0.45));
+      vec3 V = normalize(uCameraPos - vWorldPos);
+      vec3 H = normalize(L + V);
+
+      float NdotL = max(dot(N, L), 0.0);
+      float NdotH = max(dot(N, H), 0.0);
+
+      vec3 skyAmb = vec3(0.98, 0.98, 0.96);
+      vec3 groundAmb = vec3(0.12, 0.28, 0.18);
+      vec3 ambient = mix(groundAmb, skyAmb, N.y * 0.5 + 0.5) * 0.52;
+      float spec = pow(NdotH, 72.0) * mix(0.45, 0.22, mask);
+      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.0) * 0.18;
+
+      vec3 color = albedo * (ambient + NdotL * 0.68) + vec3(spec + fresnel);
+      fragColor = vec4(color, 1.0);
+    }
+  `;
+  diceProg = createProgram(gl, diceVS, diceFS);
+
+  const dGeom = buildDiceGeometry(DICE_SIZE);
+  diceIndexCount = dGeom.indices.length;
+  diceVao = gl.createVertexArray();
+  gl.bindVertexArray(diceVao);
+
+  const dPosBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, dPosBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, dGeom.positions, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+  const dNormBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, dNormBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, dGeom.normals, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+
+  const dUvBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, dUvBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, dGeom.uvs, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 0, 0);
+
+  const dFaceBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, dFaceBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, dGeom.faceVals, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(3);
+  gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 0, 0);
+
+  const dIdxBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, dIdxBuf);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, dGeom.indices, gl.STATIC_DRAW);
+
   gl.bindVertexArray(null);
   setupCanvasInteractions(canvas);
   window.addEventListener('resize', () => {
@@ -1066,7 +1330,7 @@ function getWallStackWorldTransform(sIdx, isTop = true) {
   const stackStep = TILE_W;
   const wallRise = (state.wallRiseProgress !== undefined) ? state.wallRiseProgress : 1.0;
   const wallBreak = (state.wallBreakProgress !== undefined) ? state.wallBreakProgress : 1.0;
-  const wallYOffset = (1.0 - wallRise) * -3.2;
+  const wallYOffset = (1.0 - wallRise) * -3.8;
 
   const stData = tableStacks[sIdx];
   const wallIdx = Math.floor(sIdx / 17); // 0=South, 1=East, 2=North, 3=West
@@ -1380,7 +1644,7 @@ const MIN_FULL_TABLE_W = 920;
 
 function syncCanvasResolution(canvas) {
   if (!canvas) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 2), 2.5);
   const cssW = canvas.clientWidth || 1120;
   const cssH = canvas.clientHeight || REF_VIEWPORT_H;
   const targetW = Math.max(1, Math.round(cssW * dpr));
@@ -1519,6 +1783,27 @@ function renderWebGLScene() {
   gl.bindTexture(gl.TEXTURE_2D, photoAlbedoTex);
   gl.bindVertexArray(tileVao);
   gl.drawElementsInstanced(gl.TRIANGLES, tileIndexCount, gl.UNSIGNED_SHORT, 0, activeInstanceCount);
+
+  // Pass 4: 3D Parlor Dice Roll on Central AMOS Console
+  if (state.diceAnim && state.diceAnim.dice && diceProg && diceVao) {
+    gl.useProgram(diceProg);
+    gl.uniformMatrix4fv(gl.getUniformLocation(diceProg, 'uProj'), false, proj);
+    gl.uniformMatrix4fv(gl.getUniformLocation(diceProg, 'uView'), false, view);
+    gl.uniform3fv(gl.getUniformLocation(diceProg, 'uCameraPos'), eye);
+    const modelLoc = gl.getUniformLocation(diceProg, 'uModel');
+    gl.bindVertexArray(diceVao);
+    for (const d of state.diceAnim.dice) {
+      const sc = d.scale !== undefined ? d.scale : 1.0;
+      if (sc <= 0.005) continue;
+      const X = [d.Xaxis[0] * sc, d.Xaxis[1] * sc, d.Xaxis[2] * sc];
+      const Y = [d.Yaxis[0] * sc, d.Yaxis[1] * sc, d.Yaxis[2] * sc];
+      const Z = [d.Zaxis[0] * sc, d.Zaxis[1] * sc, d.Zaxis[2] * sc];
+      const mat = new Float32Array(composeMatrixFromBasis(d.x, d.y, d.z, X, Y, Z));
+      gl.uniformMatrix4fv(modelLoc, false, mat);
+      gl.drawElements(gl.TRIANGLES, diceIndexCount, gl.UNSIGNED_SHORT, 0);
+    }
+  }
+
   gl.bindVertexArray(null);
 }
 

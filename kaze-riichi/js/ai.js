@@ -259,7 +259,7 @@ function computeBotStance(seat) {
       ? 'Locked in Riichi — pressing tempo advantage to close the hand.'
       : seat === 2
       ? 'Full Menzen Riichi — hunting Ippatsu & Ura-Dora maximum value.'
-      : 'Committed Riichi — Seto rarely reaches without a clean wait or point need.';
+      : 'Committed Riichi — Jounouchi rarely reaches without a clean wait or point need.';
   } else if (highThreat && posture === 'folding') {
     mode = 'BETAORI_FOLD';
     badgeLabel = '🧱 Betaori Fold';
@@ -427,7 +427,7 @@ function estimateHandShapeBonus(seat, remainingTiles, openMelds, curShanten, thr
     score += (maxSuitCount + honorCount - 8) * p.flushWeight;
   }
 
-  // Seto's early Anzenpai insurance: retain 1-2 already-safe honors early instead of dumping all honors Turn 1
+  // Jounouchi's early Anzenpai insurance: retain 1-2 already-safe honors early instead of dumping all honors Turn 1
   if (p.safeBufferCount > 0 && curShanten >= 2 && (!threats || threats.length === 0)) {
     let keptSafe = 0;
     for (const t of remainingTiles) {
@@ -486,7 +486,7 @@ function evaluateOpenCallEligibility(seat, tempHand, testMelds, curShanten, afte
 
   // Reaction against active Riichi or major threat
   if (maxThreat >= 0.85) {
-    if (seat === 3) return false; // Seto never opens against Riichi
+    if (seat === 3) return false; // Jounouchi never opens against Riichi
     const bestAfterOuts = afterOpt.outs || 0;
     const margin = computePushMargin(seat, afterShanten, bestAfterOuts, totalDora, maxThreat, stance);
     if (seat === 1) {
@@ -523,7 +523,7 @@ function evaluateOpenCallEligibility(seat, tempHand, testMelds, curShanten, afte
     return afterShanten < curShanten || (isYakuhaiCall && afterShanten <= curShanten && curShanten <= 2);
   }
 
-  // Seto (Seat 3): strict — Yakuhai Pon (reaching <=1 shanten) or direct Tenpai call when calm
+  // Jounouchi (Seat 3): strict — Yakuhai Pon (reaching <=1 shanten) or direct Tenpai call when calm
   if (isYakuhaiCall && afterShanten <= 1 && maxThreat < 0.65) return true;
   return afterShanten === 0 && afterShanten < curShanten && maxThreat < 0.55;
 }
@@ -863,7 +863,7 @@ function chooseBotDiscard(seat, botHand) {
         }
       }
 
-      // Seto Shibori: avoid feeding live middle/dora-adjacent tiles to Seat 0 (his shimocha) when Seat 0 is open
+      // Jounouchi Shibori: avoid feeding live middle/dora-adjacent tiles to Seat 0 (his shimocha) when Seat 0 is open
       if (p.shiboriWeight > 0 && playerOpenMelds >= 1 && opt.tile.t34 < 27) {
         const num = opt.tile.t34 % 9;
         const doraAdj = doraList.some(d => Math.floor(d / 9) === Math.floor(opt.tile.t34 / 9) && Math.abs(d - opt.tile.t34) <= 2);
@@ -932,7 +932,7 @@ function decideBotTenpaiAction(seat, botHand, decision) {
 
   let wantsRiichi = false;
   if (!yakuInfo.hasConfirmedYaku) {
-    // Riichi-only Tenpai: must Riichi to Ron unless ultra-thin & unsafe for Seto
+    // Riichi-only Tenpai: must Riichi to Ron unless ultra-thin & unsafe for Jounouchi
     wantsRiichi = !best.isFuritenWait && state.wallRemainingCount >= 6;
     if (seat === 3 && ((best.outs <= 2 && state.wallRemainingCount <= 12) || (maxThreat >= 0.85 && best.outs <= 3))) {
       wantsRiichi = false;
@@ -947,7 +947,7 @@ function decideBotTenpaiAction(seat, botHand, decision) {
     else if (state.wallRemainingCount <= 10 || (maxThreat >= 0.85 && best.outs <= 4)) wantsRiichi = false;
     else wantsRiichi = (best.outs >= 5 || yakuInfo.avgHan === 1 || stance.mode === 'COMEBACK_HUNT');
   } else {
-    // Seto loves Damaten traps on narrow waits, 3+ han stealth hands, late wall, or big leads
+    // Jounouchi loves Damaten traps on narrow waits, 3+ han stealth hands, late wall, or big leads
     if (best.outs <= 5 || yakuInfo.avgHan >= 3 || state.wallRemainingCount <= 14 || maxThreat >= 0.65 || stance.mode === 'LEAD_CONTROL') {
       wantsRiichi = false;
     } else {

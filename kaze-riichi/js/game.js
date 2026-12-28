@@ -130,7 +130,7 @@ function initializePhysicalWallSystem(shuffledTiles, dealerSeat = 0) {
     const windLabels = ['East (東)', 'South (南)', 'West (西)', 'North (北)'];
     const seatPlayers = PLAYER_NAMES;
     const relWindIdx = (brokenWall - dealerSeat + 4) % 4;
-    breakEl.textContent = `[🎲 ${d1}+${d2}=${dice}] ${windLabels[relWindIdx]} Wall - ${seatPlayers[brokenWall]} (Stack ${dice}) • Dora: ${TILE_META[state.doraIndicator.t34].code}`;
+    breakEl.textContent = `[🎲 ${d1}+${d2}=${dice}] ${windLabels[relWindIdx]} Wall - ${seatPlayers[brokenWall]} • Dora: ${TILE_META[state.doraIndicator.t34].code}`;
   }
 }
 
@@ -201,7 +201,7 @@ function revealNewKanDora() {
     const seatPlayers = PLAYER_NAMES;
     const relWindIdx = (breakInfo.brokenWall - (state.dealerSeat || 0) + 4) % 4;
     const doraCodes = state.kanDoraIndicators.map(d => TILE_META[d.t34].code).join(' • ');
-    breakEl.textContent = `[🎲 ${breakInfo.d1}+${breakInfo.d2}=${breakInfo.diceRoll}] ${windLabels[relWindIdx]} Wall - ${seatPlayers[breakInfo.brokenWall]} (Stack ${breakInfo.diceRoll}) • Doras: ${doraCodes}`;
+    breakEl.textContent = `[🎲 ${breakInfo.d1}+${breakInfo.d2}=${breakInfo.diceRoll}] ${windLabels[relWindIdx]} Wall - ${seatPlayers[breakInfo.brokenWall]} • Doras: ${doraCodes}`;
   }
 }
 
@@ -220,33 +220,48 @@ function startPlayerKanFx() {
   document.getElementById('action-call-bar').classList.add('hidden'); hideRiichiWaitPopup();
 }
 
+const KAN_RINSHAN_DELAY_MS = 800;
+
 function finishPlayerKan() {
   revealNewKanDora();
-  state.isRinshanDraw = true;
-  const rinshanTile = popRinshanTile();
-  if (rinshanTile) {
-    state.hands[0].push(rinshanTile);
-    animateTileDraw(0, rinshanTile);
-  }
-  state.currentTurn = 0;
-  checkPlayerTurnActions();
+  state.currentTurn = -1; // Prevent discarding before the Rinshan tile is drawn
   syncDomHud();
   requestTableRedraw();
+  scheduleBotTimer(() => {
+    if (state.roundOver) return;
+    state.isRinshanDraw = true;
+    const rinshanTile = popRinshanTile();
+    if (rinshanTile) state.hands[0].push(rinshanTile);
+    state.currentTurn = 0;
+    syncDomHud();
+    requestTableRedraw();
+    animateTileDraw(0, rinshanTile, () => {
+      if (state.roundOver) return;
+      checkPlayerTurnActions();
+      syncDomHud();
+      requestTableRedraw();
+    });
+  }, KAN_RINSHAN_DELAY_MS);
 }
 
-// Bot Kan tail: flip Kan-Dora, draw the Rinshan replacement, pause, then resume that bot's turn
+// Bot Kan tail: flip Kan-Dora, pause 0.8s so the Kan meld settles in the corner, then draw Rinshan
 function finishBotKan(seat) {
   revealNewKanDora();
-  state.isRinshanDraw = true;
-  const rinshan = popRinshanTile();
-  if (rinshan) state.hands[seat].push(rinshan);
   state.currentTurn = seat;
   syncDomHud();
   requestTableRedraw();
-  animateTileDraw(seat, rinshan, () => {
-    const delayMs = (BOT_PERSONAS[seat] && BOT_PERSONAS[seat].postDrawDelayMs) || BOT_POST_DRAW_DELAY_MS;
-    scheduleBotTimer(() => continueBotTurnAfterDraw(seat, rinshan), delayMs);
-  });
+  scheduleBotTimer(() => {
+    if (state.roundOver) return;
+    state.isRinshanDraw = true;
+    const rinshan = popRinshanTile();
+    if (rinshan) state.hands[seat].push(rinshan);
+    syncDomHud();
+    requestTableRedraw();
+    animateTileDraw(seat, rinshan, () => {
+      const delayMs = (BOT_PERSONAS[seat] && BOT_PERSONAS[seat].postDrawDelayMs) || BOT_POST_DRAW_DELAY_MS;
+      scheduleBotTimer(() => continueBotTurnAfterDraw(seat, rinshan), delayMs);
+    });
+  }, KAN_RINSHAN_DELAY_MS);
 }
 
 function executePlayerDaiminkan() {
@@ -301,7 +316,7 @@ function selectInitialDealer() {
   // 1, 5, 9 -> Seat 0 (YOU)
   // 2, 6, 10 -> Seat 1 (Takahashi)
   // 3, 7, 11 -> Seat 2 (Mutou)
-  // 4, 8, 12 -> Seat 3 (Seto)
+  // 4, 8, 12 -> Seat 3 (Jounouchi)
   const dealer = (dice - 1) % 4;
   state.dealerSeat = dealer;
   state.roundWind = '東';
@@ -339,6 +354,9 @@ function clearDealCeremonyTimers() {
   dealCeremonyTimers = [];
   for (const tid of botTurnTimers) clearTimeout(tid);
   botTurnTimers = [];
+  if (typeof tweenGroup !== 'undefined' && Array.isArray(tweenGroup.list)) {
+    tweenGroup.list = tweenGroup.list.filter(tw => !tw.isCeremonyTween);
+  }
   if (furitenToastTimer) { clearTimeout(furitenToastTimer); furitenToastTimer = null; }
   const fToast = document.getElementById('furiten-toast');
   if (fToast) fToast.classList.add('hidden');
@@ -350,6 +368,26 @@ function clearDealCeremonyTimers() {
   state.uraRevealProgress = 0.0;
   state.drawAnim = null;
   state.discardAnim = null;
+  state.diceAnim = null;
+}
+
+const DIE_PIP_MASKS = {
+  1: [0, 0, 0, 0, 2, 0, 0, 0, 0],
+  2: [1, 0, 0, 0, 0, 0, 0, 0, 1],
+  3: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  4: [1, 0, 1, 0, 0, 0, 1, 0, 1],
+  5: [1, 0, 1, 0, 1, 0, 1, 0, 1],
+  6: [1, 0, 1, 1, 0, 1, 1, 0, 1]
+};
+
+function renderCeremonyDie2D(val, isRolling = false) {
+  const safeVal = (val >= 1 && val <= 6) ? val : 1;
+  const cells = DIE_PIP_MASKS[safeVal].map(p => {
+    if (p === 2) return '<span class="ceremony-die-pip-red"></span>';
+    if (p === 1) return '<span class="ceremony-die-pip"></span>';
+    return '<span></span>';
+  }).join('');
+  return `<div class="ceremony-die-2d${isRolling ? ' ceremony-die-rolling' : ''}" aria-label="Die showing ${safeVal}">${cells}</div>`;
 }
 
 function resetGameWithDealerRoll() {
@@ -414,13 +452,14 @@ function startAnimatedNewGame(resetScores = true) {
   state.wallRiseProgress = 0.0;
   state.wallBreakProgress = 0.0;
   state.doraRevealed = false;
+  state.diceAnim = null;
 
-  const diceGlyphs = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
-  const seatPlayers = ['YOU (South)', `${PLAYER_NAMES[1]} (East)`, `${PLAYER_NAMES[2]} (North)`, `${PLAYER_NAMES[3]} (West)`];
+  const seatPlayers = PLAYER_NAMES;
   const shortNames = PLAYER_NAMES;
   const windLabels = ['East (東)', 'South (南)', 'West (西)', 'North (北)'];
   const relWindIdx = (breakInfo.brokenWall - dealerSeat + 4) % 4;
   const toast = document.getElementById('ceremony-toast');
+  const breakEl = document.getElementById('deck-break-tag');
 
   function showToast(html) {
     if (!toast) return;
@@ -428,34 +467,180 @@ function startAnimatedNewGame(resetScores = true) {
     toast.classList.remove('hidden');
   }
 
-  // STAGE 1: All 4 Complete Walls Rise from the Table (0 -> 520ms)
-  showToast(`
-    <div class="flex items-center gap-2.5">
-      <span class="text-xl">🀄</span>
-      <div>
-        <div class="text-xs font-extrabold text-amber-300 uppercase tracking-wider">Step 1 • Elevating Complete Walls (136 Tiles)</div>
-        <div class="text-[11px] text-emerald-200">4 walls × 17 stacks rising from the automatic table...</div>
-      </div>
-    </div>
-  `);
-  audioEngine.play('felt', 0.6);
-  tweenGroup.add({
-    duration: 520,
-    onUpdate: (s) => {
-      state.wallRiseProgress = Math.min(1, s);
-    }
-  });
+  if (breakEl) breakEl.textContent = '🎲 Preparing table...';
   syncDomHud();
   requestTableRedraw();
 
-  // STAGE 2: Dealer Rolls 2d6 Dice (560ms)
+  // Brief 500ms empty-table beat before walls rise
+  const wallRiseDelayMs = 500;
+
+  // STAGE 1: All 4 Complete Walls Rise from the Table (500ms -> 1020ms)
   dealCeremonyTimers.push(setTimeout(() => {
-    audioEngine.play('clack', 0.85);
-    const g1 = diceGlyphs[breakInfo.d1] || '🎲';
-    const g2 = diceGlyphs[breakInfo.d2] || '🎲';
+    if (breakEl) breakEl.textContent = '🎲 Elevating walls...';
+    showToast(`
+      <div class="flex items-center gap-2.5">
+        <span class="text-xl">🀄</span>
+        <div>
+          <div class="text-xs font-extrabold text-amber-300 uppercase tracking-wider">Step 1 • Elevating Complete Walls (136 Tiles)</div>
+          <div class="text-[11px] text-emerald-200">4 walls × 17 stacks rising from the automatic table...</div>
+        </div>
+      </div>
+    `);
+    audioEngine.play('felt', 0.6);
+    tweenGroup.add({
+      isCeremonyTween: true,
+      duration: 520,
+      onUpdate: (s) => {
+        state.wallRiseProgress = Math.min(1, s);
+      }
+    });
+    syncDomHud();
+    requestTableRedraw();
+  }, wallRiseDelayMs));
+
+  // STAGE 2: Dealer Rolls 2d6 Dice (1060ms -> 5060ms = 4.0 seconds total)
+  const diceStartMs = wallRiseDelayMs + 560;
+  const rollDurationMs = 2700;
+  const diceEndMs = diceStartMs + 4000;
+
+  dealCeremonyTimers.push(setTimeout(() => {
+    if (breakEl) breakEl.textContent = '🎲 Rolling 2d6...';
+
+    const yRest = 0.72 + DICE_SIZE * 0.5; // Pedestal top (H_c = 0.72) + half die
+    const baseTheta = Math.random() * Math.PI * 2;
+    const configs = [
+      {
+        targetVal: breakInfo.d1,
+        rest: getDieRestBasis(breakInfo.d1),
+        startAngle: baseTheta,
+        endAngle: baseTheta + 1.85 * Math.PI,
+        startR: 3.5,
+        endR: 1.45,
+        finalYaw: (Math.random() - 0.5) * 0.65,
+        spinX: (Math.random() > 0.5 ? 1 : -1) * (15 + Math.random() * 5),
+        spinY: (Math.random() > 0.5 ? 1 : -1) * (14 + Math.random() * 5),
+        spinZ: (Math.random() > 0.5 ? 1 : -1) * (15 + Math.random() * 5)
+      },
+      {
+        targetVal: breakInfo.d2,
+        rest: getDieRestBasis(breakInfo.d2),
+        startAngle: baseTheta + Math.PI + (Math.random() - 0.5) * 0.4,
+        endAngle: baseTheta + Math.PI + 1.85 * Math.PI + (Math.random() - 0.5) * 0.35,
+        startR: 3.5,
+        endR: 1.45,
+        finalYaw: (Math.random() - 0.5) * 0.65,
+        spinX: (Math.random() > 0.5 ? 1 : -1) * (16 + Math.random() * 5),
+        spinY: (Math.random() > 0.5 ? 1 : -1) * (15 + Math.random() * 5),
+        spinZ: (Math.random() > 0.5 ? 1 : -1) * (14 + Math.random() * 5)
+      }
+    ];
+
+    function applyDieFrame(raw) {
+      const rClamped = Math.max(0, Math.min(1, raw));
+      const rem = Math.pow(1 - rClamped, 2.3);
+      const posEase = 1 - Math.pow(1 - rClamped, 2.6);
+      const bounceY = Math.abs(Math.cos(rClamped * Math.PI * 4.5)) * 3.4 * Math.pow(1 - rClamped, 1.75);
+
+      return configs.map(cfg => {
+        const ang = cfg.startAngle + (cfg.endAngle - cfg.startAngle) * posEase;
+        const rad = cfg.startR + (cfg.endR - cfg.startR) * posEase;
+        const rx = cfg.spinX * rem;
+        const ry = cfg.finalYaw + cfg.spinY * rem;
+        const rz = cfg.spinZ * rem;
+        return {
+          x: Math.cos(ang) * rad,
+          y: yRest + bounceY,
+          z: Math.sin(ang) * rad,
+          Xaxis: rotateVec3World(cfg.rest.Xaxis, rx, ry, rz),
+          Yaxis: rotateVec3World(cfg.rest.Yaxis, rx, ry, rz),
+          Zaxis: rotateVec3World(cfg.rest.Zaxis, rx, ry, rz),
+          scale: 1.0
+        };
+      });
+    }
+
+    state.diceAnim = { dice: applyDieFrame(0) };
+
+    tweenGroup.add({
+      isCeremonyTween: true,
+      duration: rollDurationMs,
+      onUpdate: (_spring, raw) => {
+        if (!state.diceAnim) return;
+        state.diceAnim.dice = applyDieFrame(raw);
+      },
+      onComplete: () => {
+        if (!state.diceAnim) return;
+        state.diceAnim.dice = applyDieFrame(1.0);
+        requestTableRedraw();
+      }
+    });
+
+    // Decelerating dice bounce clacks matching the cosine bounce impacts
+    const impactOffsets = [
+      [0, 0.72],
+      [300, 0.85],
+      [900, 0.68],
+      [1500, 0.52],
+      [2100, 0.38],
+      [2700, 0.45]
+    ];
+    for (const [offsetMs, vol] of impactOffsets) {
+      dealCeremonyTimers.push(setTimeout(() => {
+        audioEngine.play('clack', vol);
+      }, offsetMs));
+      dealCeremonyTimers.push(setTimeout(() => {
+        audioEngine.play('clack', vol * 0.72);
+      }, offsetMs + 28));
+    }
+
+    // Decelerating 2D rolling die faces in #ceremony-toast (90ms -> 260ms steps)
+    let fTime = 0;
+    let fIdx = 0;
+    let faceA = Math.floor(Math.random() * 6) + 1;
+    let faceB = Math.floor(Math.random() * 6) + 1;
+    while (fTime < rollDurationMs - 80) {
+      const progress = fTime / rollDurationMs;
+      const stepMs = Math.round(90 + 170 * progress * progress);
+      const showA = fIdx === 0 ? faceA : ((faceA + 1 + Math.floor(Math.random() * 5) - 1) % 6) + 1;
+      const showB = fIdx === 0 ? faceB : ((faceB + 1 + Math.floor(Math.random() * 5) - 1) % 6) + 1;
+      faceA = showA;
+      faceB = showB;
+      dealCeremonyTimers.push(setTimeout(() => {
+        showToast(`
+          <div class="flex items-center gap-3">
+            <div class="flex items-center gap-1.5">
+              ${renderCeremonyDie2D(showA, true)}
+              ${renderCeremonyDie2D(showB, true)}
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-amber-300 uppercase tracking-wider">
+                Step 2 • Dealer (${shortNames[dealerSeat]} · 東家) Rolling 2d6...
+              </div>
+              <div class="text-[11px] text-emerald-200">
+                Determining break wall &amp; stack count...
+              </div>
+            </div>
+          </div>
+        `);
+      }, fTime));
+      fTime += stepMs;
+      fIdx++;
+    }
+
+    requestTableRedraw();
+  }, diceStartMs));
+
+  // Sub-stage 2B: Settled Dice Display (3260ms -> 4560ms = 1.3s hold)
+  dealCeremonyTimers.push(setTimeout(() => {
+    if (breakEl) {
+      breakEl.textContent = `[🎲 ${breakInfo.d1}+${breakInfo.d2}=${breakInfo.diceRoll}] ${windLabels[relWindIdx]} Wall - ${seatPlayers[breakInfo.brokenWall]} • Dora: ?`;
+    }
     showToast(`
       <div class="flex items-center gap-3">
-        <div class="text-3xl leading-none text-amber-300 font-serif">${g1} ${g2}</div>
+        <div class="flex items-center gap-1.5">
+          ${renderCeremonyDie2D(breakInfo.d1, false)}
+          ${renderCeremonyDie2D(breakInfo.d2, false)}
+        </div>
         <div>
           <div class="text-xs font-extrabold text-amber-300 uppercase tracking-wider">
             Step 2 • Dealer (${shortNames[dealerSeat]} · 東家) Rolled ${breakInfo.d1} + ${breakInfo.d2} = ${breakInfo.diceRoll}
@@ -466,19 +651,24 @@ function startAnimatedNewGame(resetScores = true) {
         </div>
       </div>
     `);
-  }, 560));
+    requestTableRedraw();
+  }, diceStartMs + rollDurationMs));
 
-  // STAGE 3: Break Wall at Stack #diceRoll & Flip Dora Indicator (1150ms)
+  // STAGE 3: Break Wall at Stack #diceRoll & Flip Dora Indicator (4560ms)
   dealCeremonyTimers.push(setTimeout(() => {
     audioEngine.play('clack', 0.9);
     state.doraRevealed = true;
+    const doraMeta = TILE_META[state.doraIndicator.t34];
+    if (breakEl) {
+      breakEl.textContent = `[🎲 ${breakInfo.d1}+${breakInfo.d2}=${breakInfo.diceRoll}] ${windLabels[relWindIdx]} Wall - ${seatPlayers[breakInfo.brokenWall]} • Dora: ${doraMeta.code}`;
+    }
     tweenGroup.add({
+      isCeremonyTween: true,
       duration: 340,
       onUpdate: (s) => {
         state.wallBreakProgress = Math.min(1, s);
       }
     });
-    const doraMeta = TILE_META[state.doraIndicator.t34];
     showToast(`
       <div class="flex items-center gap-2.5">
         <span class="text-xl">⚡</span>
@@ -493,7 +683,7 @@ function startAnimatedNewGame(resetScores = true) {
       </div>
     `);
     requestTableRedraw();
-  }, 1150));
+  }, diceEndMs));
 
   // STAGE 4: Deal Haipai in Blocks of 4 (×3 rounds), then 1 each, then Dealer's 14th Draw
   const dealSteps = [];
@@ -524,8 +714,26 @@ function startAnimatedNewGame(resetScores = true) {
     desc: `Dealer Opening Draw (第一ツモ) — 14th tile to <strong>${shortNames[dealerSeat]} (親)</strong>!`
   });
 
-  const stepInterval = 115;
-  const startDealTime = 1600;
+  const stepInterval = 200; // 5 deals per second
+  const startDealTime = diceEndMs + 1000; // 5560ms
+
+  // Smoothly retract 3D dice from the central console as dealing begins
+  dealCeremonyTimers.push(setTimeout(() => {
+    if (!state.diceAnim || !state.diceAnim.dice) return;
+    tweenGroup.add({
+      isCeremonyTween: true,
+      duration: 260,
+      onUpdate: (_spring, raw) => {
+        if (!state.diceAnim || !state.diceAnim.dice) return;
+        const sc = Math.max(0, 1 - raw);
+        for (const d of state.diceAnim.dice) d.scale = sc;
+      },
+      onComplete: () => {
+        state.diceAnim = null;
+        requestTableRedraw();
+      }
+    });
+  }, startDealTime));
 
   dealSteps.forEach((step, idx) => {
     dealCeremonyTimers.push(setTimeout(() => {
@@ -811,7 +1019,7 @@ function checkPlayerInterruptOnDiscard(discardedTile, fromSeat) {
   const sameCount = playerHand.filter(t => t.t34 === discardedTile.t34).length;
   const canPon = !state.riichiDeclared[0] && sameCount >= 2 && playerHand.length >= 3;
   const canKan = !state.riichiDeclared[0] && sameCount >= 3 && state.kanCount < 4 && playerHand.length >= 4;
-  // Chii is strictly allowed ONLY off Kamicha (left player = Seat 3 Seto)
+  // Chii is strictly allowed ONLY off Kamicha (left player = Seat 3 Jounouchi)
   const chiiOptions = (!state.riichiDeclared[0] && fromSeat === 3 && playerHand.length >= 3)
     ? getChiiOptions(playerHand, discardedTile)
     : [];

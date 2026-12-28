@@ -29,23 +29,14 @@ function setOpticalPreset(fov, pitch, isOrtho, yaw = 0, presetKey = '24') {
 
 function toggleScoreHudCompact() {
   state.compactScoreHud = !state.compactScoreHud;
-  const rootEl = document.getElementById('amos-console-hud-2d');
   const expEl = document.getElementById('hud2d-expanded-view');
   const colEl = document.getElementById('hud2d-compact-view');
   if (state.compactScoreHud) {
     if (expEl) expEl.classList.add('hidden');
     if (colEl) colEl.classList.remove('hidden');
-    if (rootEl) {
-      rootEl.classList.remove('w-[368px]', 'p-2.5');
-      rootEl.classList.add('w-auto', 'p-1.5');
-    }
   } else {
     if (colEl) colEl.classList.add('hidden');
     if (expEl) expEl.classList.remove('hidden');
-    if (rootEl) {
-      rootEl.classList.remove('w-auto', 'p-1.5');
-      rootEl.classList.add('w-[368px]', 'p-2.5');
-    }
   }
   audioEngine.play('clack', 0.35);
 }
@@ -56,13 +47,13 @@ function update2DConsoleHud() {
   const setText = (ids, txt) => eachEl(ids, el => { el.textContent = txt; });
   setText(['hud2d-round-text', 'hud2d-col-round'], `${state.roundWind || '東'}${['一','二','三','四'][(state.subRound || 1) - 1]}局`);
   setText(['hud2d-honba', 'hud2d-col-honba'], `${state.honbaCount || 0}`);
-  const elRem = document.getElementById("hud2d-remaining"); if (elRem) elRem.textContent = `残 ${state.wallRemainingCount}`;
+  const elRem = document.getElementById("hud2d-remaining"); if (elRem) elRem.innerHTML = `<span class="text-[13px] leading-none">残</span> ${state.wallRemainingCount}`;
   const elColRem = document.getElementById("hud2d-col-remaining"); if (elColRem) elColRem.textContent = `${state.wallRemainingCount}`;
-  setText(['hud2d-riichi-pot', 'hud2d-col-pot'], `${(state.riichiSticks || 0) * 1000}`);
+  setText(['hud2d-riichi-pot', 'hud2d-col-pot'], `${state.riichiSticks || 0}`);
 
   const winds = ['東', '南', '西', '北'];
   const colors = [
-    'bg-emerald-950 text-emerald-300 border-emerald-500/40',
+    'bg-zinc-800 text-zinc-200 border-zinc-400/50',
     'bg-sky-950 text-sky-300 border-sky-500/40',
     'bg-rose-950 text-rose-300 border-rose-500/40',
     'bg-teal-950 text-teal-300 border-teal-500/40'
@@ -83,7 +74,7 @@ function update2DConsoleHud() {
     [[`hud2d-seat-${s}`, 'ring-2'], [`hud2d-col-seat-${s}`, 'ring-1']].forEach(([id, ring]) =>
       eachEl([id], el => [ring, 'ring-amber-400', 'bg-amber-950/40'].forEach(c => el.classList.toggle(c, isTurn))));
 
-    // Viewport side badges (Takahashi, Mutou, Seto)
+    // Viewport side badges (Takahashi, Mutou, Jounouchi)
     const vpWind = document.getElementById(`vp-wind-${s}`);
     if (vpWind) {
       vpWind.textContent = wind;
@@ -177,7 +168,7 @@ function syncDomHud() {
       }
       if (b.floating.length) parts.push(chip('浮き牌 Float', 'bg-zinc-900/70 border-zinc-600/50 text-zinc-300', b.floating));
       const cutBadge = cutTile ? `<span class="text-[10px] text-emerald-300/80 font-mono">after cut ✂ ${cutTile.kanji}</span>` : '';
-      blocksSlot.innerHTML = `<div class="flex items-center justify-between"><span class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">🧩 5-Block Hand Shapes</span>${cutBadge}</div><div class="flex flex-wrap gap-1.5">${parts.join('')}</div>`;
+      blocksSlot.innerHTML = `<div class="flex items-center justify-between"><span class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">5-Block Hand Shapes</span>${cutBadge}</div><div class="flex flex-wrap gap-1.5">${parts.join('')}</div>`;
     }
   }
 
@@ -408,7 +399,7 @@ function renderYakuGuide() {
 
 // Compact score rows: [name, row bg + border, name class, score class]
 const COMPACT_HUD_ROWS = [
-  [PLAYER_NAMES[0], 'bg-[#062417] border-emerald-400/70', 'font-black text-amber-300', 'font-extrabold text-emerald-300'],
+  [PLAYER_NAMES[0], 'bg-[#062417] border-emerald-400/70', 'font-black text-amber-300', 'font-extrabold text-zinc-200'],
   [PLAYER_NAMES[1], 'bg-[#04150e] border-zinc-700/60', 'font-bold text-zinc-200', 'font-bold text-sky-400'],
   [PLAYER_NAMES[2], 'bg-[#04150e] border-zinc-700/60', 'font-bold text-zinc-200', 'font-bold text-rose-300'],
   [PLAYER_NAMES[3], 'bg-[#04150e] border-zinc-700/60', 'font-bold text-zinc-200', 'font-bold text-emerald-400']
