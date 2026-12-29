@@ -26,8 +26,8 @@ function buildWall() {
   let uid = 1;
   for (let t34 = 0; t34 < 34; t34++) {
     for (let c = 0; c < 4; c++) {
-      // Standard Japanese parlor custom (4 Aka-Dora: 1x 5m, 2x 5p [two red dots], 1x 5s)
-      const isAka = (c === 0 && (t34 === 4 || t34 === 22)) || ((c === 0 || c === 1) && t34 === 13);
+      // 3 Red Fives (1x 5m, 1x 5p, 1x 5s) when enabled, or 0 when disabled
+      const isAka = state.akaDoraEnabled && c === 0 && (t34 === 4 || t34 === 13 || t34 === 22);
       w.push({ uid: uid++, t34, isAka, ...TILE_META[t34] });
     }
   }
@@ -193,6 +193,16 @@ function revealNewKanDora() {
     audioEngine.play('clack', 0.85);
   }
   state.kanCount++;
+  // Track Suukaikan (四槓散了): 4 Kans declared by 2+ distinct players
+  if (state.kanCount >= 4) {
+    const kanSeats = new Set();
+    for (let s = 0; s < 4; s++) {
+      if ((state.melds[s] || []).some(m => m.type === 'ankan' || m.type === 'kakan' || m.type === 'daiminkan')) {
+        kanSeats.add(s);
+      }
+    }
+    if (kanSeats.size >= 2) state.pendingSuukaikan = true;
+  }
 
   // Update UI Break & Dora Indicator Tag
   const breakEl = document.getElementById('deck-break-tag');
@@ -216,7 +226,7 @@ function takeFromHand(hand, t34, n) {
 
 function startPlayerKanFx() {
   state.ippatsuEligible = [false, false, false, false];
-  audioEngine.play('clack', 0.85);
+  state.kuikaeForbidden[0] = [];
   document.getElementById('action-call-bar').classList.add('hidden'); hideRiichiWaitPopup();
 }
 
@@ -264,45 +274,113 @@ function finishBotKan(seat) {
   }, KAN_RINSHAN_DELAY_MS);
 }
 
+function checkAndRecordPao(seat, fromSeat) {
+  if (fromSeat === undefined || fromSeat === null || fromSeat === seat) return;
+  const openMelds = (state.melds[seat] || []).filter(m => m.type === 'pon' || m.type === 'daiminkan' || m.type === 'kakan');
+  const dragonMeldSet = new Set();
+  const windMeldSet = new Set();
+  for (const m of openMelds) {
+    const t34 = m.tiles && m.tiles[0] ? m.tiles[0].t34 : -1;
+    if (t34 >= 31 && t34 <= 33) dragonMeldSet.add(t34);
+    if (t34 >= 27 && t34 <= 30) windMeldSet.add(t34);
+  }
+  const existing = state.pao && state.pao[seat];
+  if (dragonMeldSet.size === 3 && (!existing || existing.yakuman !== 'Daisangen')) {
+    state.pao[seat] = { yakuman: 'Daisangen', liableSeat: fromSeat };
+  } else if (windMeldSet.size === 4 && (!existing || existing.yakuman !== 'Daisuushii')) {
+    state.pao[seat] = { yakuman: 'Daisuushii', liableSeat: fromSeat };
+  }
+}
+
+function findKokushiChankanSeat(kanSeat, t34) {
+  if (typeof isKokushiHand !== 'function') return -1;
+  for (let step = 1; step <= 3; step++) {
+    const s = (kanSeat + step) % 4;
+    if ((state.melds[s] || []).length > 0) continue;
+    const h = state.hands[s] || [];
+    if (h.length !== 13) continue;
+    const fInfo = typeof getSeatFuritenDetails === 'function' ? getSeatFuritenDetails(s, h, 0) : { isFuriten: false };
+    if (fInfo.isFuriten) continue;
+    const testCounts = tilesToCounts(h);
+    testCounts[t34]++;
+    if (isKokushiHand(testCounts)) return s;
+  }
+  return -1;
+}
+
 function executePlayerDaiminkan() {
-  if (!state.pendingAction) return;
+  if (state.callEffectLock || !state.pendingAction) return;
   const { tile, fromSeat } = state.pendingAction;
   state.discards[fromSeat].pop();
+  if (state.discardWasCalled) state.discardWasCalled[fromSeat] = true;
   state.melds[0].push({ type: 'daiminkan', fromSeat, tiles: [tile, ...takeFromHand(state.hands[0], tile.t34, 3)] });
+  const meldIdx = state.melds[0].length - 1;
+  checkAndRecordPao(0, fromSeat);
   state.pendingAction = null;
   startPlayerKanFx();
-  finishPlayerKan();
+  playSmallCallFx(0, 'daiminkan', tile, meldIdx, {
+    onComplete: () => {
+      if (state.roundOver) return;
+      finishPlayerKan();
+    }
+  });
 }
 
 function executePlayerAnkan(t34) {
-  state.melds[0].push({ type: 'ankan', tiles: takeFromHand(state.hands[0], t34, 4) });
+  if (state.callEffectLock || state.roundOver || state.currentTurn !== 0) return;
+  const ankanTiles = takeFromHand(state.hands[0], t34, 4);
+  if (ankanTiles.length === 0) return;
+  state.melds[0].push({ type: 'ankan', tiles: ankanTiles });
+  const meldIdx = state.melds[0].length - 1;
   startPlayerKanFx();
-  finishPlayerKan();
+
+  playSmallCallFx(0, 'ankan', ankanTiles[0], meldIdx, {
+    onComplete: () => {
+      if (state.roundOver) return;
+      // Check Kokushi Chankan (国士無双 槍槓) off Ankan
+      const kSeat = findKokushiChankanSeat(0, t34);
+      if (kSeat >= 1) {
+        const chankanTile = { uid: 9000 + t34, t34, isAka: false, ...TILE_META[t34] };
+        setBotSpeech(kSeat, `"国士無双 槍槓! Robbing your ${chankanTile.kanji} Ankan!"`);
+        state.hands[kSeat].push(chankanTile);
+        state.isChankanWin = true;
+        claimWin(kSeat, false, 0);
+        return;
+      }
+      finishPlayerKan();
+    }
+  });
 }
 
 function executePlayerKakan(t34) {
+  if (state.callEffectLock || state.roundOver || state.currentTurn !== 0) return;
   const handIdx = state.hands[0].findIndex(t => t.t34 === t34);
   if (handIdx === -1) return;
+  const meldIdx = state.melds[0].findIndex(m => m.type === 'pon' && m.tiles[0].t34 === t34);
+  if (meldIdx === -1) return;
   const addedTile = state.hands[0].splice(handIdx, 1)[0];
-
-  const meld = state.melds[0].find(m => m.type === 'pon' && m.tiles[0].t34 === t34);
-  if (!meld) return;
+  const meld = state.melds[0][meldIdx];
   meld.type = 'kakan';
   meld.tiles.push(addedTile);
   startPlayerKanFx();
 
-  // Check if any AI bot can Chankan (Rob the Kan)!
-  for (let s = 1; s <= 3; s++) {
-    if (canSeatWin(s, addedTile, false, true)) {
-      const sp = document.getElementById(`bot-speech-${s}`);
-      if (sp) sp.textContent = `"槍槓 CHANKAN! Robbing your ${addedTile.kanji} Kan for RON!"`;
-      state.hands[s].push(addedTile);
-      state.isChankanWin = true;
-      claimWin(s, false, 0);
-      return;
+  playSmallCallFx(0, 'kakan', addedTile, meldIdx, {
+    onComplete: () => {
+      if (state.roundOver) return;
+      // Check if any AI bot can Chankan (Rob the Kan)!
+      for (let s = 1; s <= 3; s++) {
+        if (canSeatWin(s, addedTile, false, true)) {
+          const sp = document.getElementById(`bot-speech-${s}`);
+          if (sp) sp.textContent = `"槍槓 CHANKAN! Robbing your ${addedTile.kanji} Kan for RON!"`;
+          state.hands[s].push(addedTile);
+          state.isChankanWin = true;
+          claimWin(s, false, 0);
+          return;
+        }
+      }
+      finishPlayerKan();
     }
-  }
-  finishPlayerKan();
+  });
 }
 
 // -------------------------------------------------------------------------
@@ -357,6 +435,7 @@ function clearDealCeremonyTimers() {
   if (typeof tweenGroup !== 'undefined' && Array.isArray(tweenGroup.list)) {
     tweenGroup.list = tweenGroup.list.filter(tw => !tw.isCeremonyTween);
   }
+  if (typeof clearCallEffects === 'function') clearCallEffects();
   if (furitenToastTimer) { clearTimeout(furitenToastTimer); furitenToastTimer = null; }
   const fToast = document.getElementById('furiten-toast');
   if (fToast) fToast.classList.add('hidden');
@@ -364,6 +443,7 @@ function clearDealCeremonyTimers() {
   if (toast) toast.classList.add('hidden');
   state.wallRiseProgress = 1.0;
   state.wallBreakProgress = 1.0;
+  state.hatchFlipProgress = 1.0;
   state.doraRevealed = true;
   state.uraRevealProgress = 0.0;
   state.drawAnim = null;
@@ -409,7 +489,12 @@ function resetRoundState(turn) {
     tempFuriten: [false, false, false, false],
     tempFuritenTile: [null, null, null, null],
     riichiFuriten: [false, false, false, false],
-    riichiFuritenTile: [null, null, null, null]
+    riichiFuritenTile: [null, null, null, null],
+    kuikaeForbidden: [[], [], [], []],
+    firstFourDiscards: [],
+    pendingSuukaikan: false,
+    pao: [null, null, null, null],
+    discardWasCalled: [false, false, false, false]
   });
   ['round-result-modal', 'inspect-table-bar', 'action-call-bar'].forEach(id => {
     const el = document.getElementById(id);
@@ -437,6 +522,9 @@ function openRoundForDealer(dealerSeat, botDelay) {
 
 function startAnimatedNewGame(resetScores = true) {
   if (resetScores || state.dealerSeat === undefined) {
+    if (resetScores && typeof shuffleBotSeats === 'function') {
+      shuffleBotSeats();
+    }
     selectInitialDealer();
     state.scores = [25000, 25000, 25000, 25000];
     state.riichiSticks = 0;
@@ -448,9 +536,10 @@ function startAnimatedNewGame(resetScores = true) {
   const dealerSeat = state.dealerSeat;
   initializePhysicalWallSystem(fullDeck, dealerSeat);
 
-  // Start with all 4 complete walls submerged below the felt, unbroken, Dora face-down
+  // Start with all 4 complete walls submerged below the felt, hatches open (voids + air ducts), unbroken, Dora face-down
   state.wallRiseProgress = 0.0;
   state.wallBreakProgress = 0.0;
+  state.hatchFlipProgress = 0.0;
   state.doraRevealed = false;
   state.diceAnim = null;
 
@@ -492,6 +581,23 @@ function startAnimatedNewGame(resetScores = true) {
       duration: 520,
       onUpdate: (s) => {
         state.wallRiseProgress = Math.min(1, s);
+      },
+      onComplete: () => {
+        state.wallRiseProgress = 1.0;
+        // Flip the real felt hatch covers up from inside the air ducts until flush & normal
+        audioEngine.play('felt', 0.45);
+        tweenGroup.add({
+          isCeremonyTween: true,
+          duration: 380,
+          onUpdate: (_sp, raw) => {
+            const easeOut = 1 - Math.pow(1 - raw, 3);
+            state.hatchFlipProgress = Math.min(1, easeOut);
+          },
+          onComplete: () => {
+            state.hatchFlipProgress = 1.0;
+            requestTableRedraw();
+          }
+        });
       }
     });
     syncDomHud();
@@ -856,8 +962,6 @@ function animateTileDraw(seat, tile, onComplete) {
   const handLen = state.hands[seat] ? state.hands[seat].length : 14;
   const target = getHandTileStart(seat, Math.max(0, handLen - 1), handLen);
 
-  audioEngine.play('clack', 0.45);
-
   state.drawAnim = {
     seat,
     tile,
@@ -934,11 +1038,22 @@ function animateTileDiscard(seat, tile, startIdx, initialLen, isSideways, onComp
 }
 
 function onPlayerDiscard(index) {
-  if (state.roundOver || state.currentTurn !== 0 || state.discardAnim || state.drawAnim) return;
+  if (state.callEffectLock || state.roundOver || state.currentTurn !== 0 || state.discardAnim || state.drawAnim) return;
   state.isRinshanDraw = false; // Reset replacement draw flag on discard
   const hand = state.hands[0];
   const chosenTile = hand[index];
   if (!chosenTile) return;
+
+  // Enforce Kuikae (喰い替え) swap-calling ban immediately after Pon/Chii
+  const forbidden = state.kuikaeForbidden ? state.kuikaeForbidden[0] : [];
+  if (forbidden && forbidden.length > 0 && forbidden.includes(chosenTile.t34) && hand.some(t => !forbidden.includes(t.t34))) {
+    audioEngine.play('felt', 0.55);
+    showFuritenToast(
+      '喰い替え Kuikae Forbidden',
+      `Cannot swap-discard ${chosenTile.kanji} (${chosenTile.code}) immediately after calling Pon/Chii.`
+    );
+    return;
+  }
 
   let isDeclaringRiichiNow = false;
   if (state.riichiPending) {
@@ -963,7 +1078,6 @@ function onPlayerDiscard(index) {
     state.ippatsuEligible[0] = true;
     state.scores[0] -= 1000;
     state.riichiSticks += 1;
-    audioEngine.play('clack', 0.85);
   } else if (state.riichiDeclared[0]) {
     // Subsequent discard after Riichi clears Ippatsu
     state.ippatsuEligible[0] = false;
@@ -985,10 +1099,42 @@ function onPlayerDiscard(index) {
     state.tempFuriten[0] = false;
     state.tempFuritenTile[0] = null;
   }
+  if (state.kuikaeForbidden) state.kuikaeForbidden[0] = [];
 
   document.getElementById('action-call-bar').classList.add('hidden'); hideRiichiWaitPopup();
   syncDomHud();
   requestTableRedraw();
+
+  if (isDeclaringRiichiNow) {
+    let bannerDone = false;
+    let discardDone = false;
+    const finishRiichiDiscard = () => {
+      if (!bannerDone || !discardDone || state.roundOver) return;
+      setCallEffectLock(false);
+      syncDomHud();
+      requestTableRedraw();
+      resolvePostDiscard(discarded, 0);
+    };
+    setCallEffectLock(true);
+    if (typeof triggerFigurineAction === 'function') triggerFigurineAction('dance', 3840);
+    animateRiichiStickDrop(0, () => {
+      if (state.roundOver) return;
+      scheduleCallFxTimer(() => {
+        if (state.roundOver) return;
+        playBigMomentBanner(
+          'riichi',
+          [{ seat: 0, name: PLAYER_NAMES[0] }],
+          state.doubleRiichi[0] ? 'ダブル立直' : 'RIICHI',
+          { durationMs: 2500, keepLock: true, onComplete: () => { bannerDone = true; finishRiichiDiscard(); } }
+        );
+      }, 800);
+    });
+    animateTileDiscard(0, discarded, index, initialLen, isRiichiTile, () => {
+      discardDone = true;
+      finishRiichiDiscard();
+    });
+    return;
+  }
 
   animateTileDiscard(0, discarded, index, initialLen, isRiichiTile, () => {
     syncDomHud();
@@ -998,6 +1144,7 @@ function onPlayerDiscard(index) {
 }
 
 function passChankanInterrupt(botSeat) {
+  if (state.callEffectLock) return;
   const pending = state.pendingAction;
   state.pendingAction = null;
   document.getElementById('action-call-bar').classList.add('hidden'); hideRiichiWaitPopup();
@@ -1013,16 +1160,35 @@ function passChankanInterrupt(botSeat) {
   finishBotKan(botSeat);
 }
 
-function checkPlayerInterruptOnDiscard(discardedTile, fromSeat) {
+function extractSpecificTileFromHand(handArr, targetT34, preferAka = null) {
+  let idx = -1;
+  if (preferAka === true) {
+    idx = handArr.findIndex(t => t.t34 === targetT34 && t.isAka);
+  } else if (preferAka === false) {
+    idx = handArr.findIndex(t => t.t34 === targetT34 && !t.isAka);
+  }
+  if (idx === -1) idx = handArr.findIndex(t => t.t34 === targetT34);
+  if (idx === -1) return null;
+  return handArr.splice(idx, 1)[0];
+}
+
+function checkPlayerInterruptOnDiscard(discardedTile, fromSeat, multiRonBots = []) {
   const playerHand = state.hands[0];
   const canRon = canSeatWin(0, discardedTile, false, false);
   const sameCount = playerHand.filter(t => t.t34 === discardedTile.t34).length;
-  const canPon = !state.riichiDeclared[0] && sameCount >= 2 && playerHand.length >= 3;
+  const canPon = !state.riichiDeclared[0] && sameCount >= 2 && playerHand.length >= 3 && playerHand.some(t => t.t34 !== discardedTile.t34);
   const canKan = !state.riichiDeclared[0] && sameCount >= 3 && state.kanCount < 4 && playerHand.length >= 4;
-  // Chii is strictly allowed ONLY off Kamicha (left player = Seat 3 Jounouchi)
-  const chiiOptions = (!state.riichiDeclared[0] && fromSeat === 3 && playerHand.length >= 3)
+  // Chii is strictly allowed ONLY off Kamicha (left player = Seat 3)
+  const rawChii = (!state.riichiDeclared[0] && fromSeat === 3 && playerHand.length >= 3)
     ? getChiiOptions(playerHand, discardedTile)
     : [];
+  const chiiOptions = rawChii.filter(opt => {
+    const forbid = getKuikaeForbiddenT34s('chii', discardedTile.t34, [opt.tA, opt.tB]);
+    const temp = playerHand.slice();
+    extractTileFromHand(temp, opt.tA);
+    extractTileFromHand(temp, opt.tB);
+    return temp.some(t => !forbid.includes(t.t34));
+  });
   const canChii = chiiOptions.length > 0;
 
   if (!canRon && !canPon && !canKan && !canChii) return false;
@@ -1032,42 +1198,79 @@ function checkPlayerInterruptOnDiscard(discardedTile, fromSeat) {
   const btnSlot = document.getElementById('action-call-buttons');
   const promptEl = document.getElementById('action-call-prompt');
 
-  state.pendingAction = { tile: discardedTile, fromSeat, canRon };
-  promptEl.textContent = `${windNames[fromSeat]} discarded ${discardedTile.kanji} (${discardedTile.code})!`;
+  state.pendingAction = { tile: discardedTile, fromSeat, canRon, multiRonBots };
+  promptEl.textContent = multiRonBots.length > 0 && canRon
+    ? `${windNames[fromSeat]} discarded ${discardedTile.kanji} (${discardedTile.code})! (${multiRonBots.length + 1}-way Ron)`
+    : `${windNames[fromSeat]} discarded ${discardedTile.kanji} (${discardedTile.code})!`;
   btnSlot.innerHTML = '';
 
   if (canRon) {
+    const ronLabel = multiRonBots.length >= 2
+      ? `⚡ トリプルロン (${discardedTile.kanji})`
+      : multiRonBots.length === 1
+      ? `⚡ ダブルロン (${discardedTile.kanji})`
+      : `⚡ ロン RON! (${discardedTile.kanji})`;
     btnSlot.innerHTML += `
-      <button onclick="executePlayerRon()" class="px-3 py-1 rounded-lg bg-emerald-500 text-black font-extrabold text-xs shadow hover:bg-emerald-400">
-        ⚡ ロン RON! (${discardedTile.kanji})
+      <button onclick="executePlayerRon()" class="px-3 py-1 rounded-[2px] bg-emerald-500 text-black font-extrabold text-xs shadow hover:bg-emerald-400">
+        ${ronLabel}
       </button>
     `;
   }
   if (canPon) {
-    btnSlot.innerHTML += `
-      <button onclick="executePlayerPon()" class="px-3 py-1 rounded-lg bg-amber-500 text-black font-bold text-xs shadow hover:bg-amber-400">
-        📢 ポン PON (${discardedTile.kanji})
-      </button>
-    `;
+    const isFive = discardedTile.t34 === 4 || discardedTile.t34 === 13 || discardedTile.t34 === 22;
+    const akaCount = isFive ? playerHand.filter(t => t.t34 === discardedTile.t34 && t.isAka).length : 0;
+    const normCount = isFive ? playerHand.filter(t => t.t34 === discardedTile.t34 && !t.isAka).length : 0;
+    if (isFive && akaCount >= 1 && normCount >= 2) {
+      btnSlot.innerHTML += `
+        <button onclick="executePlayerPon(false)" class="px-3 py-1 rounded-[2px] bg-amber-500 text-black font-bold text-xs shadow hover:bg-amber-400">
+          📢 ポン PON (${discardedTile.code})
+        </button>
+        <button onclick="executePlayerPon(true)" class="px-3 py-1 rounded-[2px] bg-rose-500 text-white font-bold text-xs shadow hover:bg-rose-400">
+          📢 ポン 赤${discardedTile.code}
+        </button>
+      `;
+    } else {
+      btnSlot.innerHTML += `
+        <button onclick="executePlayerPon(null)" class="px-3 py-1 rounded-[2px] bg-amber-500 text-black font-bold text-xs shadow hover:bg-amber-400">
+          📢 ポン PON (${discardedTile.kanji})
+        </button>
+      `;
+    }
   }
   if (canKan) {
     btnSlot.innerHTML += `
-      <button onclick="executePlayerDaiminkan()" class="px-3 py-1 rounded-lg bg-amber-600 text-white font-extrabold text-xs shadow hover:bg-amber-500 transition shadow-amber-900/50">
+      <button onclick="executePlayerDaiminkan()" class="px-3 py-1 rounded-[2px] bg-amber-600 text-white font-extrabold text-xs shadow hover:bg-amber-500 transition shadow-amber-900/50">
         🀄 大明槓 KAN (${discardedTile.kanji})
       </button>
     `;
   }
   if (canChii) {
     for (const opt of chiiOptions) {
-      btnSlot.innerHTML += `
-        <button onclick="executePlayerChii(${opt.tA}, ${opt.tB})" class="px-3 py-1 rounded-lg bg-sky-400 text-black font-extrabold text-xs shadow hover:bg-sky-300 transition">
-          📢 チー CHII (${opt.label} + ${discardedTile.kanji})
-        </button>
-      `;
+      const fiveTile = [opt.tA, opt.tB].find(t => t === 4 || t === 13 || t === 22);
+      const hasBothFive = fiveTile !== undefined
+        && playerHand.some(t => t.t34 === fiveTile && t.isAka)
+        && playerHand.some(t => t.t34 === fiveTile && !t.isAka);
+      if (hasBothFive) {
+        const redLabel = opt.label.replace(TILE_META[fiveTile].code, `赤${TILE_META[fiveTile].code}`);
+        btnSlot.innerHTML += `
+          <button onclick="executePlayerChii(${opt.tA}, ${opt.tB}, false)" class="px-3 py-1 rounded-[2px] bg-sky-400 text-black font-extrabold text-xs shadow hover:bg-sky-300 transition">
+            📢 チー (${opt.label})
+          </button>
+          <button onclick="executePlayerChii(${opt.tA}, ${opt.tB}, true)" class="px-3 py-1 rounded-[2px] bg-rose-400 text-black font-extrabold text-xs shadow hover:bg-rose-300 transition">
+            📢 チー (${redLabel})
+          </button>
+        `;
+      } else {
+        btnSlot.innerHTML += `
+          <button onclick="executePlayerChii(${opt.tA}, ${opt.tB}, null)" class="px-3 py-1 rounded-[2px] bg-sky-400 text-black font-extrabold text-xs shadow hover:bg-sky-300 transition">
+            📢 チー CHII (${opt.label} + ${discardedTile.kanji})
+          </button>
+        `;
+      }
     }
   }
   btnSlot.innerHTML += `
-    <button onclick="passInterrupt()" class="px-2.5 py-1 rounded-lg bg-white/15 text-white font-semibold text-xs hover:bg-white/25">
+    <button onclick="passInterrupt()" class="px-2.5 py-1 rounded-[2px] bg-white/15 text-white font-semibold text-xs hover:bg-white/25">
       Pass
     </button>
   `;
@@ -1077,52 +1280,94 @@ function checkPlayerInterruptOnDiscard(discardedTile, fromSeat) {
 }
 
 function executePlayerRon() {
-  if (!state.pendingAction) return;
-  const { tile, fromSeat, isChankan } = state.pendingAction;
-  state.hands[0].push(tile);
+  if (state.callEffectLock || !state.pendingAction) return;
+  const { tile, fromSeat, isChankan, multiRonBots } = state.pendingAction;
   state.pendingAction = null;
+  document.getElementById('action-call-bar').classList.add('hidden'); hideRiichiWaitPopup();
+  if (state.multiRonMode && multiRonBots && multiRonBots.length > 0 && !isChankan) {
+    state.hands[0].push(tile);
+    for (const bs of multiRonBots) {
+      state.hands[bs].push(tile);
+      setBotSpeech(bs, `"ロン! ${multiRonBots.length >= 2 ? 'トリプルロン' : 'ダブルロン'} on ${tile.kanji}!"`);
+    }
+    claimMultiRon([0, ...multiRonBots], fromSeat, tile);
+    return;
+  }
+  state.hands[0].push(tile);
   if (isChankan) state.isChankanWin = true;
   claimWin(0, false, fromSeat);
 }
 
-function executePlayerPon() {
-  if (!state.pendingAction) return;
+function executePlayerPon(useAka = null) {
+  if (state.callEffectLock || !state.pendingAction) return;
   const { tile, fromSeat } = state.pendingAction;
   state.discards[fromSeat].pop();
-  const m1 = extractTileFromHand(state.hands[0], tile.t34);
-  const m2 = extractTileFromHand(state.hands[0], tile.t34);
+  if (state.discardWasCalled) state.discardWasCalled[fromSeat] = true;
+  let m1, m2;
+  if (useAka === true) {
+    m1 = extractSpecificTileFromHand(state.hands[0], tile.t34, true);
+    m2 = extractSpecificTileFromHand(state.hands[0], tile.t34, false);
+  } else if (useAka === false) {
+    m1 = extractSpecificTileFromHand(state.hands[0], tile.t34, false);
+    m2 = extractSpecificTileFromHand(state.hands[0], tile.t34, false);
+  } else {
+    m1 = extractTileFromHand(state.hands[0], tile.t34);
+    m2 = extractTileFromHand(state.hands[0], tile.t34);
+  }
   state.melds[0].push({ type: 'pon', fromSeat, tiles: [tile, m1, m2].filter(Boolean) });
+  const meldIdx = state.melds[0].length - 1;
+  checkAndRecordPao(0, fromSeat);
+  state.kuikaeForbidden[0] = getKuikaeForbiddenT34s('pon', tile.t34);
   state.ippatsuEligible = [false, false, false, false];
   state.pendingAction = null;
   state.currentTurn = 0;
-  audioEngine.play('clack', 0.75);
   document.getElementById('action-call-bar').classList.add('hidden'); hideRiichiWaitPopup();
-  checkPlayerTurnActions();
-  syncDomHud();
-  requestTableRedraw();
+  playSmallCallFx(0, 'pon', tile, meldIdx, {
+    onComplete: () => {
+      if (state.roundOver) return;
+      checkPlayerTurnActions();
+      syncDomHud();
+      requestTableRedraw();
+    }
+  });
 }
 
-function executePlayerChii(tA, tB) {
-  if (!state.pendingAction) return;
+function executePlayerChii(tA, tB, useAka = null) {
+  if (state.callEffectLock || !state.pendingAction) return;
   const { tile, fromSeat } = state.pendingAction;
   state.discards[fromSeat].pop();
-  const tileA = extractTileFromHand(state.hands[0], tA);
-  const tileB = extractTileFromHand(state.hands[0], tB);
+  if (state.discardWasCalled) state.discardWasCalled[fromSeat] = true;
+  const isFiveA = (tA === 4 || tA === 13 || tA === 22);
+  const isFiveB = (tB === 4 || tB === 13 || tB === 22);
+  const tileA = (useAka !== null && isFiveA)
+    ? extractSpecificTileFromHand(state.hands[0], tA, useAka)
+    : extractTileFromHand(state.hands[0], tA);
+  const tileB = (useAka !== null && isFiveB)
+    ? extractSpecificTileFromHand(state.hands[0], tB, useAka)
+    : extractTileFromHand(state.hands[0], tB);
   state.melds[0].push({ type: 'chii', fromSeat, tiles: [tile, tileA, tileB].filter(Boolean) });
+  const meldIdx = state.melds[0].length - 1;
+  state.kuikaeForbidden[0] = getKuikaeForbiddenT34s('chii', tile.t34, [tA, tB]);
   state.ippatsuEligible = [false, false, false, false];
   state.pendingAction = null;
   state.currentTurn = 0;
-  audioEngine.play('clack', 0.75);
   document.getElementById('action-call-bar').classList.add('hidden'); hideRiichiWaitPopup();
-  checkPlayerTurnActions();
-  syncDomHud();
-  requestTableRedraw();
+  playSmallCallFx(0, 'chii', tile, meldIdx, {
+    onComplete: () => {
+      if (state.roundOver) return;
+      checkPlayerTurnActions();
+      syncDomHud();
+      requestTableRedraw();
+    }
+  });
 }
 
 function passInterrupt() {
+  if (state.callEffectLock) return;
   const pending = state.pendingAction;
   const fromSeat = pending ? pending.fromSeat : state.currentTurn;
   const discardedTile = pending ? pending.tile : null;
+  const multiRonBots = pending && Array.isArray(pending.multiRonBots) ? pending.multiRonBots : [];
   state.pendingAction = null;
   document.getElementById('action-call-bar').classList.add('hidden'); hideRiichiWaitPopup();
 
@@ -1134,6 +1379,20 @@ function passInterrupt() {
       fInfo.summary
     );
     syncDomHud();
+  }
+
+  // If Multiple Ron is active and bots also had Ron, those bots still claim Ron!
+  if (state.multiRonMode && discardedTile && multiRonBots.length > 0) {
+    for (const bs of multiRonBots) {
+      state.hands[bs].push(discardedTile);
+      setBotSpeech(bs, `"ロン! ${multiRonBots.length >= 2 ? 'ダブルロン' : 'RON'} on ${discardedTile.kanji}!"`);
+    }
+    if (multiRonBots.length === 1) {
+      claimWin(multiRonBots[0], false, fromSeat);
+    } else {
+      claimMultiRon(multiRonBots, fromSeat, discardedTile);
+    }
+    return;
   }
 
   // If Player passed on a discard, check if next AI seat wants to Chii before advancing turn!
@@ -1165,8 +1424,9 @@ function advanceAfterBotDiscard(seat) {
       if (state.roundOver || state.currentTurn !== 0) return;
 
       if (state.riichiDeclared[0]) {
-        if (shanten === -1) {
-          // Winning tile drawn in Riichi -> Prompt TSUMO!
+        const canAnkanNow = drawn && typeof canRiichiAnkan === 'function' && canRiichiAnkan(state.hands[0], state.melds[0].length, drawn.t34);
+        if (shanten === -1 || canAnkanNow) {
+          // Winning tile or legal closed Kan drawn in Riichi -> Prompt player!
           checkPlayerTurnActions();
           syncDomHud();
           requestTableRedraw();
@@ -1198,6 +1458,77 @@ function advanceAfterBotDiscard(seat) {
   }
 }
 
+function canDeclareKyuushuKyuuhai(seat) {
+  if (!state.discards || !state.melds || !state.hands) return false;
+  if ((state.discards[seat] || []).length > 0) return false;
+  if (!state.melds.every(m => m.length === 0)) return false;
+  const hand = state.hands[seat] || [];
+  if (hand.length !== 14) return false;
+  const uniqueTerms = new Set(hand.filter(t => t.term).map(t => t.t34));
+  return uniqueTerms.size >= 9;
+}
+
+function executeKyuushuKyuuhai() {
+  if (state.callEffectLock || state.roundOver || state.currentTurn !== 0 || !canDeclareKyuushuKyuuhai(0)) return;
+  triggerAbortiveDraw('九種九牌', 'Kyuushu Kyuuhai', '9+ unique terminals/honors on opening draw — player declared abortive draw.');
+}
+
+function triggerAbortiveDraw(jpTitle, enTitle, detail) {
+  if (state.roundOver) return;
+  state.roundOver = true;
+  document.getElementById('action-call-bar').classList.add('hidden');
+  hideRiichiWaitPopup();
+
+  const oldDealer = state.dealerSeat || 0;
+  const startScores = state.handStartScores ? state.handStartScores.slice() : state.scores.slice();
+  const netDeltas = [0, 1, 2, 3].map(s => state.scores[s] - startScores[s]);
+
+  // Abortive draw: no Bappu exchange, dealer retains seat, Honba increments, Riichi sticks carry over
+  state.honbaCount = (state.honbaCount || 0) + 1;
+
+  const badgeEl = document.getElementById('result-badge');
+  badgeEl.textContent = '途中流局 ABORTIVE DRAW';
+  badgeEl.className = 'text-xs font-bold uppercase px-2 py-0.5 rounded-[2px] bg-amber-500 text-black';
+  document.getElementById('result-title').textContent = `${jpTitle} (${enTitle}) • 連荘 RENCHAN (Dealer Stays)`;
+  document.getElementById('result-tier').textContent = 'Abortive Draw';
+
+  const ptsEl = document.getElementById('result-points');
+  ptsEl.textContent = '±0点';
+  ptsEl.className = 'text-xl font-mono font-extrabold text-zinc-300';
+
+  const playerAllTiles = [...state.hands[0], ...state.melds[0].flatMap(m => m.tiles)];
+  document.getElementById('result-winning-tiles').innerHTML = playerAllTiles.map(t => renderPhotoTile2D(t, 'sm')).join('');
+
+  const statusTags = [0, 1, 2, 3].map(s =>
+    state.riichiDeclared[s] ? `<span class="px-1 py-0.2 rounded-[2px] bg-rose-600 text-white text-[9px] font-bold">立直</span>` : ''
+  );
+  const standingsEl = document.getElementById('result-scores-standings');
+  if (standingsEl) standingsEl.innerHTML = renderStandingsHTML(oldDealer, netDeltas, statusTags);
+
+  document.getElementById('result-yaku-list').innerHTML = `
+    <div class="py-1.5 px-2 rounded-[2px] bg-white/5 text-amber-200 font-semibold">${detail}</div>
+  `;
+  document.getElementById('result-fu-breakdown').innerHTML = `
+    <div class="font-bold text-amber-300 mb-0.5">途中流局規定 (Abortive Draw Rules):</div>
+    <div>▸ No score or Noten Bappu transfer occurs.</div>
+    <div>▸ Dealer retains seat; Honba incremented to <strong>${state.honbaCount} 本場</strong>.</div>
+    <div>▸ Riichi pot (<strong>${(state.riichiSticks || 0) * 1000}点</strong>) carries over to the next hand.</div>
+  `;
+
+  syncDomHud();
+  requestTableRedraw();
+
+  const toast = document.getElementById('ceremony-toast');
+  if (toast) {
+    toast.innerHTML = `<div class="flex items-center gap-2.5"><span class="text-xl">🔄</span><div><div class="text-xs font-extrabold text-amber-300 uppercase">${jpTitle} • ${enTitle}</div><div class="text-[11px] text-zinc-200">${detail}</div></div></div>`;
+    toast.classList.remove('hidden');
+  }
+  dealCeremonyTimers.push(setTimeout(() => {
+    if (toast) toast.classList.add('hidden');
+    document.getElementById('round-result-modal').classList.remove('hidden');
+  }, 1100));
+}
+
 function checkPlayerTurnActions() {
   const hand = state.hands[0];
   const openCount = state.melds[0].length;
@@ -1208,6 +1539,18 @@ function checkPlayerTurnActions() {
   btnSlot.innerHTML = '';
 
   let hasAction = false;
+  let addedRiichiPass = false;
+
+  // 0. Kyuushu Kyuuhai (九種九牌 — Abortive Draw on 9+ unique terminals/honors on turn 1)
+  if (!state.riichiPending && canDeclareKyuushuKyuuhai(0)) {
+    hasAction = true;
+    promptEl.innerHTML = `🔄 <strong>九種九牌:</strong> 9+ unique terminals/honors — Abort Draw available.`;
+    btnSlot.innerHTML += `
+      <button onclick="executeKyuushuKyuuhai()" class="px-3 py-1 rounded-[2px] bg-amber-500 text-black font-extrabold text-xs hover:bg-amber-400 transition">
+        🔄 九種九牌 ABORT DRAW
+      </button>
+    `;
+  }
 
   // 1. Tsumo Win (-1 Shanten)
   if (shanten === -1 && canSeatWin(0, null, true, false)) {
@@ -1215,13 +1558,14 @@ function checkPlayerTurnActions() {
     const winTile = hand[hand.length - 1];
     promptEl.innerHTML = `🏆 <strong class="text-emerald-400">TSUMO WIN!</strong> Completed on <strong>${winTile ? winTile.kanji : ''}</strong>!`;
     btnSlot.innerHTML += `
-      <button onclick="claimWin(0, true)" class="px-4 py-1.5 rounded-lg bg-emerald-500 text-black font-extrabold text-xs shadow hover:bg-emerald-400 transition animate-pulse">
+      <button onclick="claimWin(0, true)" class="px-4 py-1.5 rounded-[2px] bg-emerald-500 text-black font-extrabold text-xs shadow hover:bg-emerald-400 transition animate-pulse">
         🏆 ツモ TSUMO (WIN!)
       </button>
     `;
     if (state.riichiDeclared[0]) {
+      addedRiichiPass = true;
       btnSlot.innerHTML += `
-        <button onclick="passRiichiTsumo()" class="px-3 py-1 rounded-lg bg-white/15 text-white font-semibold text-xs hover:bg-white/25">
+        <button onclick="passRiichiTsumo()" class="px-3 py-1 rounded-[2px] bg-white/15 text-white font-semibold text-xs hover:bg-white/25">
           Pass
         </button>
       `;
@@ -1230,20 +1574,33 @@ function checkPlayerTurnActions() {
 
   // 2. Kan Opportunities on Turn (Ankan & Kakan)
   if (hand.length % 3 === 2 && !state.riichiPending && state.kanCount < 4) {
-    // Ankan (Closed Kan: 4 matching tiles in hand)
+    // Ankan (Closed Kan: 4 matching tiles in hand; allowed in Riichi only when waits & decompositions are unchanged)
     const tCounts = tilesToCounts(hand);
+    let addedRiichiAnkan = false;
     for (let t = 0; t < 34; t++) {
       if (tCounts[t] === 4) {
-        if (!state.riichiDeclared[0]) {
+        const legalInRiichi = !state.riichiDeclared[0] || (typeof canRiichiAnkan === 'function' && canRiichiAnkan(hand, openCount, t));
+        if (legalInRiichi) {
           hasAction = true;
+          if (state.riichiDeclared[0]) {
+            addedRiichiAnkan = true;
+            promptEl.innerHTML = `🀄 <strong>立直 暗槓:</strong> Legal closed Kan available on <strong>${TILE_META[t].kanji}</strong>!`;
+          }
           const meta = TILE_META[t];
           btnSlot.innerHTML += `
-            <button onclick="executePlayerAnkan(${t})" class="px-3 py-1 rounded-lg bg-amber-600 text-white font-extrabold text-xs shadow hover:bg-amber-500 transition shadow-amber-900/50">
+            <button onclick="executePlayerAnkan(${t})" class="px-3 py-1 rounded-[2px] bg-amber-600 text-white font-extrabold text-xs shadow hover:bg-amber-500 transition shadow-amber-900/50">
               🀄 暗槓 ANKAN (${meta.kanji})
             </button>
           `;
         }
       }
+    }
+    if (addedRiichiAnkan && !addedRiichiPass) {
+      btnSlot.innerHTML += `
+        <button onclick="passRiichiTsumo()" class="px-3 py-1 rounded-[2px] bg-white/15 text-white font-semibold text-xs hover:bg-white/25">
+          Pass
+        </button>
+      `;
     }
 
     // Kakan / Shouminkan (Added Kan on an existing open Pon)
@@ -1255,7 +1612,7 @@ function checkPlayerTurnActions() {
             hasAction = true;
             const meta = TILE_META[ponT34];
             btnSlot.innerHTML += `
-              <button onclick="executePlayerKakan(${ponT34})" class="px-3 py-1 rounded-lg bg-amber-500 text-black font-extrabold text-xs shadow hover:bg-amber-400 transition shadow-amber-800/40">
+              <button onclick="executePlayerKakan(${ponT34})" class="px-3 py-1 rounded-[2px] bg-amber-500 text-black font-extrabold text-xs shadow hover:bg-amber-400 transition shadow-amber-800/40">
                 🀄 加槓 KAKAN (${meta.kanji})
               </button>
             `;
@@ -1265,14 +1622,14 @@ function checkPlayerTurnActions() {
     }
   }
 
-  // 3. Riichi Declaration Flow (Only if hand has viable Tenpai cuts with positive winning outs)
-  if (!state.riichiDeclared[0] && openCount === 0 && state.scores[0] >= 1000 && !state.riichiPending) {
+  // 3. Riichi Declaration Flow (Requires closed hand, 1000+ pts, >= 4 live wall tiles, and viable Tenpai cuts)
+  if (!state.riichiDeclared[0] && openCount === 0 && state.scores[0] >= 1000 && state.wallRemainingCount >= 4 && !state.riichiPending) {
     const viable = getViableRiichiDiscards(hand, 0);
     if (viable.length > 0) {
       hasAction = true;
       promptEl.innerHTML = `🔥 <strong>Tenpai Ready!</strong> Declare 立直?`;
       btnSlot.innerHTML += `
-        <button onclick="initiatePlayerRiichi()" class="px-4 py-1.5 rounded-lg bg-rose-600 text-white font-extrabold text-xs shadow hover:bg-rose-500 transition shadow-rose-900/50">
+        <button onclick="initiatePlayerRiichi()" class="px-4 py-1.5 rounded-[2px] bg-rose-600 text-white font-extrabold text-xs shadow hover:bg-rose-500 transition shadow-rose-900/50">
           🔥 立直 DECLARE RIICHI (-1,000)
         </button>
       `;
@@ -1283,7 +1640,7 @@ function checkPlayerTurnActions() {
     const viableNames = viable.map(v => `<span class="text-amber-300 font-bold">${v.tile.kanji}</span>`).join(', ');
     promptEl.innerHTML = `🔥 <strong>Select Riichi Discard:</strong> Click one of the highlighted Tenpai cuts (${viableNames})`;
     btnSlot.innerHTML += `
-      <button onclick="cancelPlayerRiichi()" class="px-3 py-1 rounded-lg bg-zinc-700 text-zinc-200 font-semibold text-xs hover:bg-zinc-600">
+      <button onclick="cancelPlayerRiichi()" class="px-3 py-1 rounded-[2px] bg-zinc-700 text-zinc-200 font-semibold text-xs hover:bg-zinc-600">
         Cancel
       </button>
     `;
@@ -1293,7 +1650,7 @@ function checkPlayerTurnActions() {
 }
 
 function initiatePlayerRiichi() {
-  if (state.riichiDeclared[0]) return;
+  if (state.callEffectLock || state.riichiDeclared[0]) return;
   state.riichiPending = true;
   audioEngine.play('clack', 0.6);
   state.currentTurn = 0;
@@ -1303,6 +1660,7 @@ function initiatePlayerRiichi() {
 }
 
 function cancelPlayerRiichi() {
+  if (state.callEffectLock) return;
   state.riichiPending = false;
   hideRiichiWaitPopup();
   state.currentTurn = 0;
@@ -1312,6 +1670,7 @@ function cancelPlayerRiichi() {
 }
 
 function passRiichiTsumo() {
+  if (state.callEffectLock) return;
   document.getElementById('action-call-bar').classList.add('hidden'); hideRiichiWaitPopup();
   if (state.riichiDeclared[0]) {
     onPlayerDiscard(state.hands[0].length - 1);
@@ -1330,14 +1689,14 @@ function renderStandingsHTML(oldDealer, deltas, statusTags = null) {
     const dColor = d > 0 ? 'text-emerald-400' : d < 0 ? 'text-rose-400' : 'text-zinc-400';
     const badge = statusTags && statusTags[s] ? statusTags[s] : '';
     html += `
-      <div class="flex items-center justify-between py-1 px-2 rounded bg-white/5 border ${s === 0 ? 'border-emerald-500/40' : 'border-white/5'}">
+      <div class="flex items-center justify-between py-1 px-2 rounded-[2px] bg-white/5 border ${s === 0 ? 'border-emerald-500/40' : 'border-white/5'}">
         <div class="flex items-center gap-1.5">
-          <span class="px-1.5 py-0.5 rounded ${isDealer ? 'bg-amber-500 text-black font-black' : 'bg-zinc-800 text-zinc-300 font-bold'} text-[10px]">${w}${isDealer ? '·親' : ''}</span>
+          <span class="px-1.5 py-0.5 rounded-[2px] ${isDealer ? 'bg-amber-500 text-black font-black' : 'bg-zinc-800 text-zinc-300 font-bold'} text-[10px]">${w}${isDealer ? '·親' : ''}</span>
           <span class="font-bold ${s === 0 ? 'text-amber-300' : 'text-white'}">${pNames[s]}</span>
           ${badge}
         </div>
         <div class="flex items-center gap-2.5 font-mono">
-          <span class="text-zinc-200 font-bold">${state.scores[s].toLocaleString()}</span>
+          <span class="text-zinc-200 font-bold">${state.scores[s].toLocaleString()}点</span>
           <span class="font-extrabold ${dColor} min-w-[58px] text-right">(${dStr})</span>
         </div>
       </div>
@@ -1355,6 +1714,13 @@ function triggerRyuukyoku() {
   const oldDealer = state.dealerSeat || 0;
   const startScores = state.handStartScores ? state.handStartScores.slice() : state.scores.slice();
 
+  // Check Nagashi Mangan (流し満貫): all discards are terminals/honors and NONE were called
+  const nagashiSeats = [0, 1, 2, 3].filter(s => {
+    const dList = state.discards[s] || [];
+    const wasCalled = !!(state.discardWasCalled && state.discardWasCalled[s]);
+    return dList.length > 0 && !wasCalled && dList.every(d => d.term);
+  });
+
   // Determine Tenpai (shanten <= 0) for each seat
   const isTenpai = [0, 1, 2, 3].map(s => {
     const sh = calcShanten(tilesToCounts(state.hands[s]), state.melds[s].length);
@@ -1362,9 +1728,24 @@ function triggerRyuukyoku() {
   });
   const tenpaiCount = isTenpai.filter(Boolean).length;
 
-  // Official Noten Bappu (ノーテン罰符: 3,000 points total exchanged between Noten and Tenpai)
   const bappuDelta = [0, 0, 0, 0];
-  if (tenpaiCount > 0 && tenpaiCount < 4) {
+  if (nagashiSeats.length > 0) {
+    // Nagashi Mangan replaces Noten Bappu with Mangan Tsumo payouts
+    for (const ns of nagashiSeats) {
+      const isDealerNs = (ns === oldDealer);
+      let gain = 0;
+      for (let s = 0; s < 4; s++) {
+        if (s === ns) continue;
+        const loss = (isDealerNs || s === oldDealer) ? 4000 : 2000;
+        state.scores[s] -= loss;
+        bappuDelta[s] -= loss;
+        gain += loss;
+      }
+      state.scores[ns] += gain;
+      bappuDelta[ns] += gain;
+    }
+  } else if (tenpaiCount > 0 && tenpaiCount < 4) {
+    // Official Noten Bappu (ノーテン罰符: 3,000 points total exchanged between Noten and Tenpai)
     const gainPerTenpai = 3000 / tenpaiCount;
     const lossPerNoten = -3000 / (4 - tenpaiCount);
     for (let s = 0; s < 4; s++) {
@@ -1394,14 +1775,16 @@ function triggerRyuukyoku() {
     : '親流れ OYA-NAGARE (Dealer Noten — Rotates)';
 
   const badgeEl = document.getElementById('result-badge');
-  badgeEl.textContent = '流局 RYUUKYOKU (DRAW)';
-  badgeEl.className = 'text-xs font-bold uppercase px-2 py-0.5 rounded bg-amber-500 text-black';
+  badgeEl.textContent = nagashiSeats.length > 0 ? '流し満貫 NAGASHI MANGAN' : '流局 RYUUKYOKU (DRAW)';
+  badgeEl.className = 'text-xs font-bold uppercase px-2 py-0.5 rounded-[2px] bg-amber-500 text-black';
 
-  document.getElementById('result-title').textContent = `Exhaustive Draw (荒牌平局) • ${outcomeText}`;
+  document.getElementById('result-title').textContent = nagashiSeats.length > 0
+    ? `Nagashi Mangan (${nagashiSeats.map(s => PLAYER_NAMES[s]).join(', ')}) • ${outcomeText}`
+    : `Exhaustive Draw (荒牌平局) • ${outcomeText}`;
   document.getElementById('result-tier').textContent = `${tenpaiCount} 聴牌 Tenpai / ${4 - tenpaiCount} 不聴 Noten`;
 
   const pDelta = netDeltas[0];
-  const pDeltaStr = pDelta > 0 ? `+${pDelta.toLocaleString()} pts` : pDelta < 0 ? `${pDelta.toLocaleString()} pts` : '±0 pts';
+  const pDeltaStr = pDelta > 0 ? `+${pDelta.toLocaleString()}点` : pDelta < 0 ? `${pDelta.toLocaleString()}点` : '±0点';
   const ptsEl = document.getElementById('result-points');
   ptsEl.textContent = pDeltaStr;
   ptsEl.className = `text-xl font-mono font-extrabold ${pDelta > 0 ? 'text-emerald-400' : pDelta < 0 ? 'text-rose-400' : 'text-zinc-300'}`;
@@ -1414,10 +1797,10 @@ function triggerRyuukyoku() {
   document.getElementById('result-winning-tiles').innerHTML = playerAllTiles.map(t => renderPhotoTile2D(t, 'sm')).join('');
 
   const statusTags = [0, 1, 2, 3].map(s => {
-    const riichiTag = state.riichiDeclared[s] ? `<span class="px-1 py-0.2 rounded bg-rose-600 text-white text-[9px] font-bold">立直</span>` : '';
+    const riichiTag = state.riichiDeclared[s] ? `<span class="px-1 py-0.2 rounded-[2px] bg-rose-600 text-white text-[9px] font-bold">立直</span>` : '';
     const tpTag = isTenpai[s]
-      ? `<span class="px-1.5 py-0.2 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold">聴牌 TENPAI</span>`
-      : `<span class="px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400 text-[10px] font-semibold">不聴 NOTEN</span>`;
+      ? `<span class="px-1.5 py-0.2 rounded-[2px] bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold">聴牌 TENPAI</span>`
+      : `<span class="px-1.5 py-0.2 rounded-[2px] bg-zinc-800 text-zinc-400 text-[10px] font-semibold">不聴 NOTEN</span>`;
     return `${tpTag}${riichiTag}`;
   });
 
@@ -1432,7 +1815,7 @@ function triggerRyuukyoku() {
     const bStr = bDelta > 0 ? `+${bDelta.toLocaleString()}` : bDelta < 0 ? `${bDelta.toLocaleString()}` : '0';
     const rNote = state.riichiDeclared[s] ? ' (立直 -1,000 stick)' : '';
     return `
-      <div class="flex items-center justify-between py-1 px-2 rounded bg-white/5">
+      <div class="flex items-center justify-between py-1 px-2 rounded-[2px] bg-white/5">
         <span>${pNames[s]} — ${isTenpai[s] ? '聴牌 Tenpai (Ready Hand)' : '不聴 Noten (Unready)'}${rNote}</span>
         <span class="font-mono font-bold ${bDelta > 0 ? 'text-emerald-300' : bDelta < 0 ? 'text-rose-300' : 'text-zinc-400'}">Bappu: ${bStr}</span>
       </div>
@@ -1497,7 +1880,11 @@ function animateHandsFallForward(seatsToReveal, bannerHtml, onComplete, revealUr
 }
 
 function claimWin(winnerSeat, isTsumo, loserSeat = 1) {
+  if (state.roundOver) return;
   state.roundOver = true;
+  const bar = document.getElementById('action-call-bar');
+  if (bar) bar.classList.add('hidden');
+  hideRiichiWaitPopup();
   const oldDealer = state.dealerSeat || 0;
   const startScores = state.handStartScores ? state.handStartScores.slice() : state.scores.slice();
   const allTiles = [...state.hands[winnerSeat]];
@@ -1517,6 +1904,7 @@ function claimWin(winnerSeat, isTsumo, loserSeat = 1) {
     isChankan: !!(!isTsumo && state.isChankanWin),
     isFirstTurnNoCalls: !!(isTsumo && noCallsOnTable && noDiscardsYet)
   };
+  const wasChankan = extraCtx.isChankan;
   state.isChankanWin = false;
   const evalRes = evaluateWinningHand(
     allTiles,
@@ -1530,14 +1918,46 @@ function claimWin(winnerSeat, isTsumo, loserSeat = 1) {
   );
 
   const honbaBonus = (state.honbaCount || 0) * 300;
-  const gain = evalRes.totalPoints + honbaBonus + state.riichiSticks * 1000;
-  state.scores[winnerSeat] += gain;
+  const honbaEach = (state.honbaCount || 0) * 100;
+  let totalFromLosers = 0;
+  let paoNote = '';
+  const seatPao = state.pao && state.pao[winnerSeat];
+  const paoMatches = !!(seatPao && evalRes.yakuList && evalRes.yakuList.some(y => y.name.includes(seatPao.yakuman)));
+
   if (isTsumo) {
-    const eachLoss = Math.ceil(evalRes.totalPoints / 300) * 100 + (state.honbaCount || 0) * 100;
-    for (let s = 0; s < 4; s++) if (s !== winnerSeat) state.scores[s] -= eachLoss;
+    if (paoMatches) {
+      // Pao on Tsumo: liable player pays the entire Yakuman + Honba alone
+      totalFromLosers = evalRes.totalPoints + honbaBonus;
+      state.scores[seatPao.liableSeat] -= totalFromLosers;
+      paoNote = `⚠️ 責任払い Pao (${seatPao.yakuman}): ${PLAYER_NAMES[seatPao.liableSeat]} pays full amount alone.`;
+    } else {
+      const isDealerWinTsumo = (winnerSeat === oldDealer);
+      for (let s = 0; s < 4; s++) {
+        if (s === winnerSeat) continue;
+        const pay = (isDealerWinTsumo || s === oldDealer)
+          ? evalRes.tsumoDealerPay
+          : evalRes.tsumoNonDealerPay;
+        const loss = pay + honbaEach;
+        state.scores[s] -= loss;
+        totalFromLosers += loss;
+      }
+    }
   } else {
-    state.scores[loserSeat] -= (evalRes.totalPoints + honbaBonus);
+    if (paoMatches && loserSeat !== seatPao.liableSeat) {
+      // Pao on Ron (different discarder): split base Yakuman 50/50, loser pays Honba
+      const half = Math.floor(evalRes.totalPoints / 2);
+      const otherHalf = evalRes.totalPoints - half;
+      state.scores[seatPao.liableSeat] -= half;
+      state.scores[loserSeat] -= (otherHalf + honbaBonus);
+      totalFromLosers = evalRes.totalPoints + honbaBonus;
+      paoNote = `⚠️ 責任払い Pao (${seatPao.yakuman}): ${PLAYER_NAMES[seatPao.liableSeat]} (${half.toLocaleString()}点) & ${PLAYER_NAMES[loserSeat]} (${(otherHalf + honbaBonus).toLocaleString()}点) split payment.`;
+    } else {
+      totalFromLosers = evalRes.totalPoints + honbaBonus;
+      state.scores[loserSeat] -= totalFromLosers;
+    }
   }
+  const gain = totalFromLosers + state.riichiSticks * 1000;
+  state.scores[winnerSeat] += gain;
   state.riichiSticks = 0;
 
   const netDeltas = [0, 1, 2, 3].map(s => state.scores[s] - startScores[s]);
@@ -1565,18 +1985,18 @@ function claimWin(winnerSeat, isTsumo, loserSeat = 1) {
 
   const badgeEl = document.getElementById('result-badge');
   badgeEl.textContent = isTsumo ? 'ツモ和了 TSUMO' : 'ロン和了 RON';
-  badgeEl.className = 'text-xs font-bold uppercase px-2 py-0.5 rounded bg-emerald-500 text-black';
+  badgeEl.className = 'text-xs font-bold uppercase px-2 py-0.5 rounded-[2px] bg-emerald-500 text-black';
 
   document.getElementById('result-title').textContent = `${winnerWind} (${pNames[winnerSeat]}) Won! • ${outcomeText}`;
   document.getElementById('result-tier').textContent = evalRes.tier;
   const ptsEl = document.getElementById('result-points');
-  ptsEl.textContent = `+${gain.toLocaleString()} pts`;
+  ptsEl.textContent = `+${gain.toLocaleString()}点`;
   ptsEl.className = 'text-xl font-mono font-extrabold text-emerald-400';
   document.getElementById('result-winning-tiles').innerHTML = allTiles.map(t => renderPhotoTile2D(t, 'sm')).join('');
 
   const winStatusTags = [0, 1, 2, 3].map(s => {
-    if (s === winnerSeat) return `<span class="px-1.5 py-0.2 rounded bg-emerald-500 text-black text-[10px] font-extrabold">${isTsumo ? 'ツモ WIN' : 'ロン WIN'}</span>`;
-    if (!isTsumo && s === loserSeat) return `<span class="px-1.5 py-0.2 rounded bg-rose-500/25 border border-rose-500/50 text-rose-300 text-[10px] font-bold">放銃 Deal-in</span>`;
+    if (s === winnerSeat) return `<span class="px-1.5 py-0.2 rounded-[2px] bg-emerald-500 text-black text-[10px] font-extrabold">${isTsumo ? 'ツモ WIN' : 'ロン WIN'}</span>`;
+    if (!isTsumo && s === loserSeat) return `<span class="px-1.5 py-0.2 rounded-[2px] bg-rose-500/25 border border-rose-500/50 text-rose-300 text-[10px] font-bold">放銃 Deal-in</span>`;
     return '';
   });
   const standingsEl = document.getElementById('result-scores-standings');
@@ -1584,12 +2004,13 @@ function claimWin(winnerSeat, isTsumo, loserSeat = 1) {
     standingsEl.innerHTML = renderStandingsHTML(oldDealer, netDeltas, winStatusTags);
   }
   document.getElementById('result-yaku-list').innerHTML = evalRes.yakuList.map(y => `
-    <div class="flex items-center justify-between py-1 px-2 rounded bg-white/5">
+    <div class="flex items-center justify-between py-1 px-2 rounded-[2px] bg-white/5">
       <span>${y.name}</span>
       <span class="font-mono font-bold text-amber-300">+${y.han} 翻</span>
     </div>
   `).join('');
   document.getElementById('result-fu-breakdown').innerHTML = `
+    ${paoNote ? `<div class="font-bold text-amber-300 mb-1">${paoNote}</div>` : ''}
     <div class="font-bold text-emerald-400 mb-0.5">符計算詳細 (Fu Calculation Breakdown):</div>
     ${evalRes.fuBreakdown.map(f => `<div>▸ ${f}</div>`).join('')}
   `;
@@ -1598,27 +2019,179 @@ function claimWin(winnerSeat, isTsumo, loserSeat = 1) {
   requestTableRedraw();
 
   const revealsUraDora = !!state.riichiDeclared[winnerSeat];
-  let uraBannerNote = '';
-  if (revealsUraDora && state.doraStackIndices && tableStacks.length > 0) {
-    const activeCount = (state.kanDoraIndicators && state.kanDoraIndicators.length) || 1;
-    const uraTiles = [];
-    for (let i = 0; i < Math.min(activeCount, state.doraStackIndices.length); i++) {
-      const st = tableStacks[state.doraStackIndices[i]];
-      if (st && st.bottomTile) uraTiles.push(`${st.bottomTile.kanji} (${st.bottomTile.code})`);
+  const bannerKind = isTsumo ? 'tsumo' : 'ron';
+  const bannerSub = wasChankan ? '槍槓 CHANKAN' : evalRes.tier;
+  const handFallDelayMs = revealsUraDora ? 700 : 420;
+
+  if (typeof setCallEffectLock === 'function') setCallEffectLock(true);
+  if (typeof triggerFigurineAction === 'function') triggerFigurineAction('dance', handFallDelayMs + 800 + 2500);
+  animateHandsFallForward([winnerSeat], null, null, revealsUraDora);
+
+  scheduleCallFxTimer(() => {
+    if (!state.roundOver) return;
+    if (typeof playBigMomentBanner === 'function') {
+      playBigMomentBanner(
+        bannerKind,
+        [{ seat: winnerSeat, name: pNames[winnerSeat] }],
+        bannerSub,
+        {
+          durationMs: 2500,
+          keepLock: false,
+          onComplete: () => {
+            if (!state.roundOver) return;
+            document.getElementById('round-result-modal').classList.remove('hidden');
+          }
+        }
+      );
+    } else {
+      if (typeof setCallEffectLock === 'function') setCallEffectLock(false);
+      document.getElementById('round-result-modal').classList.remove('hidden');
     }
-    if (uraTiles.length > 0) {
-      uraBannerNote = ` • 裏ドラ Ura-Dora Flipped: <span class="text-rose-300">${uraTiles.join(', ')}</span>`;
+  }, handFallDelayMs + 800);
+}
+
+function claimMultiRon(winnerSeats, loserSeat, winTile) {
+  if (state.roundOver) return;
+  state.roundOver = true;
+  const bar = document.getElementById('action-call-bar');
+  if (bar) bar.classList.add('hidden');
+  hideRiichiWaitPopup();
+  const oldDealer = state.dealerSeat || 0;
+  const startScores = state.handStartScores ? state.handStartScores.slice() : state.scores.slice();
+
+  // Order winners counter-clockwise starting from loserSeat (head-bump order for Honba & Riichi pot)
+  const ordered = winnerSeats.slice().sort((a, b) => ((a - loserSeat + 4) % 4) - ((b - loserSeat + 4) % 4));
+  const roundWind34 = (state.roundWind === '南') ? 28 : 27;
+  const honbaBonus = (state.honbaCount || 0) * 300;
+  const potBonus = (state.riichiSticks || 0) * 1000;
+  state.riichiSticks = 0;
+
+  const winnerSummaries = [];
+  const paoNotes = [];
+  for (let i = 0; i < ordered.length; i++) {
+    const ws = ordered[i];
+    const allTiles = [...state.hands[ws]];
+    for (const m of state.melds[ws]) allTiles.push(...m.tiles);
+    const seatWind34 = 27 + ((ws - oldDealer + 4) % 4);
+    const evalRes = evaluateWinningHand(
+      allTiles,
+      false,
+      state.riichiDeclared[ws],
+      winTile || allTiles[allTiles.length - 1],
+      roundWind34,
+      seatWind34,
+      ws,
+      {
+        isIppatsu: !!(state.ippatsuEligible && state.ippatsuEligible[ws]),
+        isDoubleRiichi: !!(state.doubleRiichi && state.doubleRiichi[ws]),
+        isHoutei: state.wallRemainingCount === 0
+      }
+    );
+
+    const wHonba = (i === 0) ? honbaBonus : 0;
+    const wPot = (i === 0) ? potBonus : 0;
+    const seatPao = state.pao && state.pao[ws];
+    const paoMatches = !!(seatPao && evalRes.yakuList && evalRes.yakuList.some(y => y.name.includes(seatPao.yakuman)));
+    if (paoMatches && loserSeat !== seatPao.liableSeat) {
+      const half = Math.floor(evalRes.totalPoints / 2);
+      const otherHalf = evalRes.totalPoints - half;
+      state.scores[seatPao.liableSeat] -= half;
+      state.scores[loserSeat] -= (otherHalf + wHonba);
+      paoNotes.push(`⚠️ 責任払い Pao (${seatPao.yakuman}): ${PLAYER_NAMES[seatPao.liableSeat]} (${half.toLocaleString()}点) & ${PLAYER_NAMES[loserSeat]} (${(otherHalf + wHonba).toLocaleString()}点) split.`);
+    } else {
+      state.scores[loserSeat] -= (evalRes.totalPoints + wHonba);
     }
+    const gain = evalRes.totalPoints + wHonba + wPot;
+    state.scores[ws] += gain;
+    winnerSummaries.push({ seat: ws, allTiles, evalRes, gain });
   }
 
-  animateHandsFallForward(
-    [winnerSeat],
-    `<div class="flex items-center gap-2.5"><span class="text-xl">🏆</span><div><div class="text-xs font-extrabold text-emerald-300 uppercase">${isTsumo ? 'ツモ TSUMO' : 'ロン RON'} • ${pNames[winnerSeat]} Reveals Winning Hand (倒牌)!</div><div class="text-[11px] text-amber-300 font-bold">${evalRes.tier} (+${gain.toLocaleString()} pts)${uraBannerNote}</div></div></div>`,
-    () => {
+  const netDeltas = [0, 1, 2, 3].map(s => state.scores[s] - startScores[s]);
+  const dealerWon = ordered.includes(oldDealer);
+  if (dealerWon) {
+    state.honbaCount++;
+  } else {
+    state.dealerSeat = (oldDealer + 1) % 4;
+    state.subRound++;
+    if (state.subRound > 4) {
+      state.subRound = 1;
+      state.roundWind = (state.roundWind === '東') ? '南' : '東';
+    }
+    state.honbaCount = 0;
+  }
+
+  const isTriple = ordered.length >= 3;
+  const badgeEl = document.getElementById('result-badge');
+  badgeEl.textContent = isTriple ? 'トリプルロン TRIPLE RON' : 'ダブルロン DOUBLE RON';
+  badgeEl.className = 'text-xs font-bold uppercase px-2 py-0.5 rounded-[2px] bg-emerald-500 text-black';
+
+  const outcomeText = dealerWon ? '連荘 RENCHAN (Dealer Stays)' : '親流れ OYA-NAGARE (Dealer Rotates)';
+  document.getElementById('result-title').textContent = `${ordered.map(s => PLAYER_NAMES[s]).join(' & ')} Won! • ${outcomeText}`;
+  document.getElementById('result-tier').textContent = isTriple ? '3 Winners' : '2 Winners';
+  const totalPaid = winnerSummaries.reduce((acc, w) => acc + w.gain, 0);
+  const ptsEl = document.getElementById('result-points');
+  ptsEl.textContent = `${totalPaid.toLocaleString()}点`;
+  ptsEl.className = 'text-xl font-mono font-extrabold text-emerald-400';
+
+  document.getElementById('result-winning-tiles').innerHTML = winnerSummaries.map(w => `
+    <div class="w-full space-y-1">
+      <div class="text-[11px] font-bold text-amber-300">${PLAYER_NAMES[w.seat]} — ${w.evalRes.tier} (+${w.gain.toLocaleString()}点)</div>
+      <div class="flex flex-wrap gap-0.5">${w.allTiles.map(t => renderPhotoTile2D(t, 'sm')).join('')}</div>
+    </div>
+  `).join('');
+
+  const statusTags = [0, 1, 2, 3].map(s => {
+    if (ordered.includes(s)) return `<span class="px-1.5 py-0.2 rounded-[2px] bg-emerald-500 text-black text-[10px] font-extrabold">ロン WIN</span>`;
+    if (s === loserSeat) return `<span class="px-1.5 py-0.2 rounded-[2px] bg-rose-500/25 border border-rose-500/50 text-rose-300 text-[10px] font-bold">放銃 Deal-in</span>`;
+    return '';
+  });
+  const standingsEl = document.getElementById('result-scores-standings');
+  if (standingsEl) standingsEl.innerHTML = renderStandingsHTML(oldDealer, netDeltas, statusTags);
+
+  document.getElementById('result-yaku-list').innerHTML = winnerSummaries.map(w => `
+    <div class="py-1 px-2 rounded-[2px] bg-white/5 space-y-0.5">
+      <div class="font-bold text-emerald-300">${PLAYER_NAMES[w.seat]} (+${w.gain.toLocaleString()}点)</div>
+      ${w.evalRes.yakuList.map(y => `<div class="flex justify-between text-[11px]"><span>${y.name}</span><span class="font-mono text-amber-300">+${y.han} 翻</span></div>`).join('')}
+    </div>
+  `).join('');
+
+  document.getElementById('result-fu-breakdown').innerHTML = `
+    ${paoNotes.map(n => `<div class="font-bold text-amber-300 mb-0.5">${n}</div>`).join('')}
+    <div class="font-bold text-emerald-400 mb-0.5">複数ロン規定 (Multiple Ron Rules):</div>
+    <div>▸ Riichi pot (${potBonus.toLocaleString()}点) &amp; Honba (${honbaBonus.toLocaleString()}点) awarded to ${PLAYER_NAMES[ordered[0]]} (closest to ${PLAYER_NAMES[loserSeat]}).</div>
+  `;
+
+  syncDomHud();
+  requestTableRedraw();
+
+  const revealsUraDora = ordered.some(s => state.riichiDeclared[s]);
+  const handFallDelayMs = revealsUraDora ? 700 : 420;
+
+  if (typeof setCallEffectLock === 'function') setCallEffectLock(true);
+  if (typeof triggerFigurineAction === 'function') triggerFigurineAction('dance', handFallDelayMs + 800 + 2500);
+  animateHandsFallForward(ordered, null, null, revealsUraDora);
+
+  scheduleCallFxTimer(() => {
+    if (!state.roundOver) return;
+    if (typeof playBigMomentBanner === 'function') {
+      playBigMomentBanner(
+        'ron',
+        ordered.map(s => ({ seat: s, name: PLAYER_NAMES[s] })),
+        isTriple ? 'トリプルロン TRIPLE RON' : 'ダブルロン DOUBLE RON',
+        {
+          durationMs: 2500,
+          keepLock: false,
+          onComplete: () => {
+            if (!state.roundOver) return;
+            document.getElementById('round-result-modal').classList.remove('hidden');
+          }
+        }
+      );
+    } else {
+      if (typeof setCallEffectLock === 'function') setCallEffectLock(false);
       document.getElementById('round-result-modal').classList.remove('hidden');
-    },
-    revealsUraDora
-  );
+    }
+  }, handFallDelayMs + 800);
 }
 
 function toggleInspectTable(inspecting) {

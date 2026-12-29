@@ -196,11 +196,130 @@ function getTileGenbutsuInfo(t34) {
   return { safeAgainst, safeAgainstRiichi, allSafe: [...safeAgainstRiichi, ...safeAgainst] };
 }
 
+function getTileDefenseInfo(t34, isAka = false, handTiles = null) {
+  const riichiSeats = (typeof state !== 'undefined' && state.riichiDeclared)
+    ? [1, 2, 3].filter(s => state.riichiDeclared[s])
+    : [];
+  if (riichiSeats.length === 0) return { activeRiichi: false, grade: 'none', label: '' };
+
+  const doraList = (typeof getActiveDoraT34List === 'function') ? getActiveDoraT34List() : [];
+  const isDora = !!isAka || doraList.includes(t34);
+
+  if (t34 < 27) {
+    const suitBase = Math.floor(t34 / 9) * 9;
+    const num = (t34 % 9) + 1;
+
+    // 1. Kabe / No-Chance check (4 visible wall tiles block outer waits)
+    const handCounts = new Array(34).fill(0);
+    if (Array.isArray(handTiles)) {
+      for (const ht of handTiles) handCounts[ht.t34]++;
+    }
+    const vis = (d) => handCounts[d] + ((typeof countVisibleCopiesOnTable === 'function') ? countVisibleCopiesOnTable(d) : 0);
+    const isKabe =
+      ((num === 1 || num === 2) && vis(suitBase + 1) >= 4) ||
+      (num === 1 && vis(suitBase + 2) >= 4) ||
+      ((num === 8 || num === 9) && vis(suitBase + 7) >= 4) ||
+      (num === 9 && vis(suitBase + 6) >= 4);
+    if (isKabe) return { activeRiichi: true, grade: 'kabe', label: 'カベ Kabe' };
+
+    // 2. Suji check against every active Riichi opponent's river
+    const isSujiForSeat = (s) => {
+      const river = new Set((state.discards[s] || []).map(d => d.t34));
+      if (num === 1) return river.has(suitBase + 3);
+      if (num === 2) return river.has(suitBase + 4);
+      if (num === 3) return river.has(suitBase + 5);
+      if (num === 7) return river.has(suitBase + 3);
+      if (num === 8) return river.has(suitBase + 4);
+      if (num === 9) return river.has(suitBase + 5);
+      if (num === 4) return river.has(suitBase + 0) && river.has(suitBase + 6);
+      if (num === 5) return river.has(suitBase + 1) && river.has(suitBase + 7);
+      if (num === 6) return river.has(suitBase + 2) && river.has(suitBase + 8);
+      return false;
+    };
+    if (riichiSeats.every(isSujiForSeat)) return { activeRiichi: true, grade: 'suji', label: 'スジ Suji' };
+
+    // 3. Danger warnings vs Riichi
+    if (isDora) return { activeRiichi: true, grade: 'danger', label: '⚠️ 危険 Dora vs 立直' };
+    if (num >= 4 && num <= 6) return { activeRiichi: true, grade: 'danger', label: '⚠️ 危険 Middle vs 立直' };
+  } else if (isDora) {
+    return { activeRiichi: true, grade: 'danger', label: '⚠️ 危険 Dora vs 立直' };
+  }
+
+  return { activeRiichi: true, grade: 'neutral', label: '' };
+}
+
+function scoreHandWaitQuality(remTiles) {
+  if (!Array.isArray(remTiles) || remTiles.length === 0 || typeof buildHandBlocks !== 'function') return 0;
+  const b = buildHandBlocks(remTiles, []);
+  if (!b || b.kind !== 'standard') return 0;
+
+  const hasTerm = (tiles) => tiles.some(t => t.term);
+  const allCompleteHaveTerm =
+    b.melds.every(hasTerm) && (!b.pair || hasTerm(b.pair));
+  const termBlockCount =
+    b.melds.filter(hasTerm).length +
+    (b.pair && hasTerm(b.pair) ? 1 : 0) +
+    b.taatsu.filter(t => hasTerm(t.tiles)).length;
+  const isChantaTarget = allCompleteHaveTerm && termBlockCount >= 3;
+  const isTanyaoTarget = !isChantaTarget && remTiles.every(t => !t.term);
+
+  // Check if a single suit + honors dominates the hand (Honitsu / Chinitsu path)
+  const suitCounts = { m: 0, p: 0, s: 0, z: 0 };
+  for (const t of remTiles) {
+    if (suitCounts[t.suit] !== undefined) suitCounts[t.suit]++;
+  }
+  let honitsuSuit = null;
+  for (const s of ['m', 'p', 's']) {
+    if (suitCounts[s] + suitCounts.z >= 10) {
+      honitsuSuit = s;
+      break;
+    }
+  }
+
+  let score = 0;
+  for (const tt of b.taatsu) {
+    if (!tt.tiles || tt.tiles.length < 2) continue;
+    const nums = tt.tiles.map(t => t.num).sort((a, b) => a - b);
+    const key = `${nums[0]}${nums[1]}`;
+    const isRyanmen = tt.label && tt.label.includes('両面');
+
+    if (isChantaTarget) {
+      if (key === '12' || key === '13' || key === '79' || key === '89') score += 4;
+      else if (key === '23' || key === '78') score += 1;
+    } else if (isTanyaoTarget) {
+      if (key === '34' || key === '45' || key === '56') score += 4;
+      else if (key === '35' || key === '46' || key === '57') score += 3;
+      else if (key === '23' || key === '78') score += 2;
+    } else if (isRyanmen) {
+      score += 2;
+    }
+
+    if (honitsuSuit && tt.tiles[0].suit === honitsuSuit) score += 2;
+  }
+  return score;
+}
+
 function analyzeUkeire(handTiles, openMelds = 0) {
   const counts = tilesToCounts(handTiles);
   const curShanten = calcShanten(counts, openMelds);
   const seen = new Set();
   const options = [];
+
+  // True live-tile counts: subtract visible copies across rivers, melds, and Dora indicators
+  const visibleTable = new Array(34).fill(0);
+  if (typeof countVisibleCopiesOnTable === 'function') {
+    for (let d = 0; d < 34; d++) visibleTable[d] = countVisibleCopiesOnTable(d);
+  }
+
+  const doraSet = new Set((typeof getActiveDoraT34List === 'function') ? getActiveDoraT34List() : []);
+  const doraAdjSet = new Set();
+  for (const dt of doraSet) {
+    if (dt < 27) {
+      const num = (dt % 9) + 1;
+      if (num > 1) doraAdjSet.add(dt - 1);
+      if (num < 9) doraAdjSet.add(dt + 1);
+    }
+  }
 
   for (const tile of handTiles) {
     const key = tile.t34 + (tile.isAka ? '_a' : '');
@@ -220,7 +339,7 @@ function analyzeUkeire(handTiles, openMelds = 0) {
       const ns = calcShanten(counts, openMelds);
       counts[d]--;
       if (ns < afterShanten) {
-        const rem = Math.max(0, 4 - counts[d] - (d === tile.t34 ? 1 : 0));
+        const rem = Math.max(0, 4 - counts[d] - visibleTable[d] - (d === tile.t34 ? 1 : 0));
         if (rem > 0) {
           outs += rem;
           outsList.push(TILE_META[d].code + '×' + rem);
@@ -229,13 +348,40 @@ function analyzeUkeire(handTiles, openMelds = 0) {
       }
     }
     counts[tile.t34]++;
-    options.push({ tile, afterShanten, breaksShape, outs, outsList, waitTiles });
+    const yakuWaitScore = scoreHandWaitQuality(handTiles.filter(ht => ht !== tile));
+    options.push({ tile, afterShanten, breaksShape, outs, outsList, waitTiles, yakuWaitScore });
+  }
+
+  const roundWind34 = (typeof state !== 'undefined' && state.roundWind === '南') ? 28 : 27;
+  const seatWind34 = (typeof state !== 'undefined') ? (27 + ((0 - (state.dealerSeat || 0) + 4) % 4)) : 27;
+
+  const doraValue = (tile) => (tile.isAka ? 1 : 0) + (doraSet.has(tile.t34) ? 1 : 0);
+
+  // Higher = discard first when shanten, outs, and Dora value are tied
+  function discardTiePriority(tile) {
+    const t = tile.t34;
+    if (t >= 27 && t <= 30) {
+      const isRound = t === roundWind34;
+      const isSeat = t === seatWind34;
+      if (isRound && isSeat) return 1; // 2-han double wind (連風牌)
+      if (isRound || isSeat) return 2; // 1-han value wind
+      return 4;                        // Valueless guest wind (オタ風)
+    }
+    if (t >= 31 && t <= 33) return 2;  // 1-han dragon (三元牌)
+    if (tile.term) return 3;           // Numbered terminal (1 or 9)
+    return 0;                          // Simple (2–8)
   }
 
   options.sort((a, b) => {
     if (a.afterShanten !== b.afterShanten) return a.afterShanten - b.afterShanten;
     if (b.outs !== a.outs) return b.outs - a.outs;
-    return (b.tile.term ? 1 : 0) - (a.tile.term ? 1 : 0);
+    const dDiff = doraValue(a.tile) - doraValue(b.tile);
+    if (dDiff !== 0) return dDiff;
+    const wDiff = b.yakuWaitScore - a.yakuWaitScore;
+    if (wDiff !== 0) return wDiff;
+    const pDiff = discardTiePriority(b.tile) - discardTiePriority(a.tile);
+    if (pDiff !== 0) return pDiff;
+    return (doraAdjSet.has(a.tile.t34) ? 1 : 0) - (doraAdjSet.has(b.tile.t34) ? 1 : 0);
   });
   return { curShanten, options };
 }

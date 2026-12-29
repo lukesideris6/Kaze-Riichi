@@ -5,25 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KAZE // RIICHI CLUB 3D — NYC Parlor Edition</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Noto+Sans+JP:wght@900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body class="bg-[#03140c] text-zinc-100 antialiased p-2 md:p-3">
 
   <!-- GLOBAL RUNTIME ERROR BANNER (Catches any issue visibly) -->
-  <div id="global-error-banner" class="hidden max-w-7xl mx-auto mb-2 p-3 bg-rose-950/90 border border-rose-500 text-rose-200 font-mono text-xs rounded-xl shadow-2xl z-50"></div>
+  <div id="global-error-banner" class="hidden max-w-7xl mx-auto mb-2 p-3 bg-rose-950/90 border border-rose-500 text-rose-200 font-mono text-xs rounded-[2px] shadow-2xl z-50"></div>
 
-  <div class="max-w-7xl mx-auto space-y-2.5">
+  <div class="max-w-7xl mx-auto border border-[#5c8d74]/35 rounded-[2px] bg-[#04170f] divide-y divide-[#5c8d74]/25 shadow-2xl">
     
     <!-- TOP APP HEADER BAR -->
-    <header class="bg-[#062115]/90 border border-emerald-500/25 rounded-2xl p-2.5 shadow-xl flex flex-wrap items-center justify-between gap-2">
+    <header class="bg-[#062115]/95 px-3 py-2 flex flex-wrap items-center justify-between gap-2.5">
       <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white font-extrabold flex items-center justify-center text-lg shadow-md border border-emerald-400/40">
+        <div class="w-8 h-8 rounded-[2px] bg-[#0b2e1f] text-[#d8ede1] font-serif font-extrabold flex items-center justify-center text-base border border-[#86b89c]/50">
           風
         </div>
         <div>
           <div class="flex items-center gap-2">
             <h1 class="font-bold text-sm md:text-base tracking-tight text-white">KAZE // RIICHI CLUB 3D</h1>
-            <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/40">
+            <span class="text-[10px] tracking-widest uppercase px-1.5 py-0.5 rounded-[2px] bg-[#4a7c63]/15 text-[#9bc2ac] font-semibold border border-[#5c8d74]/35">
               NYC PARLOR EDITION
             </span>
           </div>
@@ -31,84 +34,100 @@
       </div>
 
       <!-- CAMERA OPTICAL LENS CONTROLS -->
-      <div class="flex flex-wrap items-center gap-1.5 text-xs">
-        <span class="font-bold text-emerald-300 mr-0.5">🎥 Lens:</span>
-        <button onclick="setOpticalPreset(24, 43, false, 0, '24')" id="cam-btn-24" class="px-2.5 py-1 rounded-lg font-semibold bg-emerald-600 text-white shadow">
-          24° Telephoto
-        </button>
-        <button onclick="setOpticalPreset(36, 43, false, 0, '36')" id="cam-btn-36" class="px-2.5 py-1 rounded-lg font-semibold bg-[#051c13] text-emerald-200 border border-emerald-500/30 hover:border-emerald-400">
-          36° Overview
-        </button>
-        <button onclick="setOpticalPreset(24, 33, false, -28, 'pro')" id="cam-btn-pro" class="px-2.5 py-1 rounded-lg font-semibold bg-[#051c13] text-emerald-200 border border-emerald-500/30 hover:border-emerald-400" title="Real Pro View: Broadcast player cam angled closer to the table">
-          🎥 Pro View
-        </button>
-        <button onclick="setOpticalPreset(24, 44, true, 0, 'ortho')" id="cam-btn-ortho" class="px-2.5 py-1 rounded-lg font-semibold bg-[#051c13] text-emerald-200 border border-emerald-500/30 hover:border-emerald-400">
-          📐 Ortho Top
-        </button>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-[#86ad97]">Lens</span>
+        <div class="inline-flex flex-wrap items-stretch border border-[#5c8d74]/35 rounded-[2px] divide-x divide-[#5c8d74]/25 bg-[#03130c] overflow-hidden">
+          <button onclick="setOpticalPreset(24, 43, false, 0, '24')" id="cam-btn-24" class="px-2.5 py-1 font-semibold bg-[#4a7c63]/25 text-[#d8ede1] border-b-2 border-b-[#86b89c] transition">
+            24° Telephoto
+          </button>
+          <button onclick="setOpticalPreset(36, 43, false, 0, '36')" id="cam-btn-36" class="px-2.5 py-1 font-medium text-[#86ad97] hover:text-[#d8ede1] hover:bg-[#4a7c63]/12 border-b-2 border-b-transparent transition">
+            36° Overview
+          </button>
+          <button onclick="setOpticalPreset(24, 28, false, -28, 'pro')" id="cam-btn-pro" class="px-2.5 py-1 font-medium text-[#86ad97] hover:text-[#d8ede1] hover:bg-[#4a7c63]/12 border-b-2 border-b-transparent transition" title="Real Pro View: Broadcast player cam angled closer to the table">
+            🎥 Pro View
+          </button>
+          <button onclick="setOpticalPreset(24, 44, true, 0, 'ortho')" id="cam-btn-ortho" class="px-2.5 py-1 font-medium text-[#86ad97] hover:text-[#d8ede1] hover:bg-[#4a7c63]/12 border-b-2 border-b-transparent transition">
+            📐 Ortho Top
+          </button>
+        </div>
       </div>
 
       <!-- AUDIO, TABLE STYLE & SENSEI TOGGLES -->
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button onclick="startAnimatedNewGame(true)" id="btn-new-game" class="px-3 py-1 rounded-lg text-xs font-extrabold bg-amber-500 text-black border border-amber-300 hover:bg-amber-400 transition shadow-md">
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="startAnimatedNewGame(true)" id="btn-new-game" class="px-3 py-1 rounded-[2px] text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-[#03140c] border border-amber-200/70 transition">
           配牌 - New Game
         </button>
-        <button onclick="toggleTableStyle()" id="btn-table-style" title="Toggle between Classic Felt Board and Sculpted Green AMOS REX III Swirl Plastic Table" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 hover:bg-emerald-500/35 transition shadow">
-          Table: Classic Felt
+        <button onclick="openSettingsModal()" id="btn-settings" title="Settings" aria-label="Settings" class="px-2 py-1 rounded-[2px] text-xs font-bold bg-zinc-700 hover:bg-zinc-600 text-zinc-100 border border-zinc-500/70 transition inline-flex items-center justify-center">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
         </button>
-        <button onclick="toggleBgStyle()" id="btn-bg-style" title="Toggle between GameCube Vaporwave Background and Classic Dark Void" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-purple-500/20 text-purple-200 border border-purple-400/50 hover:bg-purple-500/35 transition shadow">
-          Bg: Vaporwave
-        </button>
-        <button onclick="toggleAudio()" id="btn-audio" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25">
-          🔊 Clacks: ON
-        </button>
-        <button onclick="toggleSensei()" id="btn-sensei" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25">
-          Sensei HUD: ON
-        </button>
-        <button onclick="openArticlesModal('defense')" id="btn-articles-header" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25">
-          Articles
-        </button>
+        <div class="inline-flex flex-wrap items-stretch border border-[#5c8d74]/35 rounded-[2px] divide-x divide-[#5c8d74]/25 bg-[#03130c] text-xs overflow-hidden">
+          <button onclick="toggleTableStyle()" id="btn-table-style" title="Toggle between Classic Felt Board and Sculpted Green AMOS REX III Swirl Plastic Table" class="px-2.5 py-1 font-medium bg-[#0d5435] hover:bg-[#126b44] text-[#e6f5ec] transition">
+            Table: Classic Felt
+          </button>
+          <button onclick="toggleBgStyle()" id="btn-bg-style" title="Toggle between GameCube Vaporwave Background and Classic Dark Void" class="px-2.5 py-1 font-semibold bg-purple-800/80 hover:bg-purple-700/85 text-purple-100 transition">
+            Bg: Vaporwave
+          </button>
+          <button onclick="toggleAudio()" id="btn-audio" class="px-2.5 py-1 font-medium text-[#a3c4b1] hover:text-[#d8ede1] hover:bg-[#4a7c63]/15 transition">
+            🔊 Clacks: ON
+          </button>
+          <button onclick="toggleSensei()" id="btn-sensei" class="px-2.5 py-1 font-medium text-[#a3c4b1] hover:text-[#d8ede1] hover:bg-[#4a7c63]/15 transition">
+            Jansei HUD: ON
+          </button>
+          <button onclick="toggleMultiRon()" id="btn-multi-ron" title="Toggle between Atamahane (head-bump: closest winner only) and Multiple Ron (Double/Triple Ron)" class="px-2.5 py-1 font-medium text-[#a3c4b1] hover:text-[#d8ede1] hover:bg-[#4a7c63]/15 transition">
+            Ron: Atamahane
+          </button>
+          <button onclick="toggleAkaDora()" id="btn-aka-dora" title="Toggle between 3 Red Fives (1× 5m, 1× 5p, 1× 5s) and No Red Fives (applies on next deal)" class="px-2.5 py-1 font-semibold bg-rose-800/80 hover:bg-rose-700/85 text-rose-100 transition">
+            Red 5s: ON
+          </button>
+          <button onclick="openArticlesModal('defense')" id="btn-articles-header" class="px-2.5 py-1 font-medium text-[#a3c4b1] hover:text-[#d8ede1] hover:bg-[#4a7c63]/15 transition">
+            Articles
+          </button>
+        </div>
       </div>
     </header>
 
     <!-- DEAL HAND PRESETS BAR (OUTSIDE 3D VIEWPORT) -->
-    <div class="bg-[#051c13]/90 border border-emerald-500/30 rounded-xl px-3 py-1.5 shadow-lg flex flex-col gap-1.5 text-white">
-      <div class="flex items-center gap-2">
-        <span class="text-xs font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
-          <span>Hand Presets:</span>
+    <div class="bg-[#051c13]/95 px-3 py-2 flex flex-col gap-1.5 text-white">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[11px] font-semibold text-[#86ad97] uppercase tracking-wider shrink-0">
+          Hand Presets
         </span>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button onclick="startNewHand('random')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-950/80 text-emerald-200 border border-emerald-500/40 hover:bg-emerald-800 transition shadow">
+        <div class="inline-flex flex-wrap items-stretch border border-[#5c8d74]/35 rounded-[2px] divide-x divide-[#5c8d74]/25 bg-[#03130c] overflow-hidden">
+          <button onclick="startNewHand('random')" class="px-2.5 py-1 text-xs font-medium text-[#a3c4b1] hover:bg-[#4a7c63]/20 hover:text-white transition">
             🎲 Random Wall
           </button>
-          <button onclick="startNewHand('tenpai')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/25 text-amber-300 border border-amber-400/50 hover:bg-amber-500/35 transition shadow">
+          <button onclick="startNewHand('tenpai')" class="px-2.5 py-1 text-xs font-medium text-[#a3c4b1] hover:bg-[#4a7c63]/20 hover:text-white transition">
             🔥 Ready Tenpai
           </button>
-          <button onclick="startNewHand('ankan_ready')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-600/30 text-amber-200 border border-amber-400/60 hover:bg-amber-600/40 transition shadow">
+          <button onclick="startNewHand('ankan_ready')" class="px-2.5 py-1 text-xs font-medium text-[#a3c4b1] hover:bg-[#4a7c63]/20 hover:text-white transition">
             🀄 Ankan Ready
           </button>
-          <button onclick="startNewHand('dora_monster')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-500/25 text-rose-300 border border-rose-400/50 hover:bg-rose-500/35 transition shadow">
+          <button onclick="startNewHand('dora_monster')" class="px-2.5 py-1 text-xs font-medium text-[#a3c4b1] hover:bg-[#4a7c63]/20 hover:text-white transition">
             🐉 Dora Mangan
           </button>
-          <button onclick="startNewHand('kokushi')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-purple-500/25 text-purple-300 border border-purple-400/50 hover:bg-purple-500/35 transition shadow">
+          <button onclick="startNewHand('kokushi')" class="px-2.5 py-1 text-xs font-medium text-[#a3c4b1] hover:bg-[#4a7c63]/20 hover:text-white transition">
             👑 Kokushi Musou
           </button>
-          <button onclick="startNewHand('daisangen')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-400/50 hover:bg-emerald-500/35 transition shadow">
+          <button onclick="startNewHand('daisangen')" class="px-2.5 py-1 text-xs font-medium text-[#a3c4b1] hover:bg-[#4a7c63]/20 hover:text-white transition">
             🐲 Daisangen
           </button>
-          <button onclick="startNewHand('chiitoitsu')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-500/25 text-sky-300 border border-sky-400/50 hover:bg-sky-500/35 transition shadow">
+          <button onclick="startNewHand('chiitoitsu')" class="px-2.5 py-1 text-xs font-medium text-[#a3c4b1] hover:bg-[#4a7c63]/20 hover:text-white transition">
             🀄 Chiitoitsu 25符
           </button>
         </div>
       </div>
 
-      <div class="flex items-center gap-2 text-xs font-mono text-emerald-300/80">
+      <div class="flex items-center gap-2 text-xs font-mono text-[#86ad97]">
         <span>開門 Break:</span>
-        <span id="deck-break-tag" class="text-amber-400 font-bold">North Wall</span>
+        <span id="deck-break-tag" class="text-amber-300 font-bold">North Wall</span>
       </div>
     </div>
 
     <!-- MAIN 3D TABLE VIEWPORT WITH AMOS CONSOLE, WALLS, AND BOTS -->
-    <div class="relative rounded-2xl overflow-hidden border-2 border-emerald-600/50 shadow-2xl" style="background: radial-gradient(circle at 50% 48%, #0d5435 0%, #083723 60%, #03170e 100%);">
+    <div class="relative overflow-hidden" style="background: radial-gradient(circle at 50% 48%, #0d5435 0%, #083723 60%, #03170e 100%);">
       
 
 
@@ -116,34 +135,34 @@
       <!-- TOP-RIGHT SCORE HUD (Click to Toggle Between 4-Seat Compass & Compact Column View) -->
       <div id="amos-console-hud-2d" onclick="toggleScoreHudCompact()" title="Click to toggle compact column view" class="absolute top-2.5 right-2.5 z-20 pointer-events-auto cursor-pointer text-white select-none">
         <!-- EXPANDED VIEW: 4-Seat Compass Layout matching physical console -->
-        <div id="hud2d-expanded-view" class="relative w-[348px] h-52 mx-auto bg-[#020b07] rounded-md border border-emerald-500/30 hover:border-emerald-400/70 transition-all p-2 flex flex-col justify-between items-center shadow-2xl">
+        <div id="hud2d-expanded-view" class="relative w-[348px] h-52 mx-auto bg-[#020b07]/95 rounded-[2px] border border-[#5c8d74]/45 hover:border-[#86b89c]/75 transition-all p-2 flex flex-col justify-between items-center shadow-2xl">
           
           <!-- TOP: SEAT 2 (MUTOU) -->
-          <div id="hud2d-seat-2" class="relative w-full flex items-center justify-between px-3 py-1.5 rounded-lg bg-[#04150e] border border-zinc-700/60 transition shadow-sm">
+          <div id="hud2d-seat-2" class="relative w-full flex items-center justify-between px-3 py-1.5 rounded-[2px] bg-transparent border border-transparent transition">
             <div class="flex items-center gap-2">
-              <span id="hud2d-wind-2" class="w-4 h-4 shrink-0 rounded bg-rose-950 text-rose-300 font-black flex items-center justify-center text-[9px] border border-rose-500/40">西</span>
+              <span id="hud2d-wind-2" class="w-4 h-4 shrink-0 rounded-[2px] bg-rose-950 text-rose-300 font-black flex items-center justify-center text-[9px] border border-rose-500/40">西</span>
               <span id="hud2d-name-2" class="text-xs font-bold text-zinc-200">Mutou</span>
             </div>
             <div class="flex items-center gap-2">
-              <span id="hud2d-oya-2" class="px-1.5 py-0.5 rounded bg-amber-500 text-black font-black text-[9px] tracking-tight shadow hidden">親</span>
-              <span id="hud2d-score-2" class="font-mono font-bold text-xs text-rose-300">25,000</span>
+              <span id="hud2d-oya-2" class="px-1.5 py-0.5 rounded-[2px] bg-amber-500 text-black font-black text-[9px] tracking-tight hidden">親</span>
+              <span id="hud2d-score-2" class="font-mono tabular-nums font-bold text-xs text-rose-300">25,000点</span>
             </div>
           </div>
 
           <!-- MIDDLE ROW: LEFT (SEAT 3: JOUNOUCHI) | CENTER DISPLAY | RIGHT (SEAT 1: TAKAHASHI) -->
           <div class="w-full flex items-center justify-between gap-2 my-auto">
             <!-- LEFT: SEAT 3 / JOUNOUCHI -->
-            <div id="hud2d-seat-3" class="relative w-[104px] flex flex-col items-center justify-center py-1.5 px-1 rounded-lg bg-[#04150e] border border-zinc-700/60 transition shadow-sm">
+            <div id="hud2d-seat-3" class="relative w-[104px] flex flex-col items-center justify-center py-1.5 px-1 rounded-[2px] bg-transparent border border-transparent transition">
               <div class="flex items-center gap-1 w-full justify-center">
-                <span id="hud2d-wind-3" class="w-4 h-4 shrink-0 rounded bg-emerald-950 text-emerald-300 font-black flex items-center justify-center text-[9px] border border-emerald-500/40">北</span>
+                <span id="hud2d-wind-3" class="w-4 h-4 shrink-0 rounded-[2px] bg-teal-950 text-teal-300 font-black flex items-center justify-center text-[9px] border border-teal-500/40">北</span>
                 <span id="hud2d-name-3" class="text-[10.5px] font-bold text-zinc-200 truncate">Jounouchi</span>
-                <span id="hud2d-oya-3" class="px-1 py-0.5 rounded bg-amber-500 text-black font-black text-[8px] leading-none shrink-0 shadow hidden">親</span>
+                <span id="hud2d-oya-3" class="px-1 py-0.5 rounded-[2px] bg-amber-500 text-black font-black text-[8px] leading-none shrink-0 hidden">親</span>
               </div>
-              <span id="hud2d-score-3" class="font-mono font-bold text-xs text-emerald-400 mt-1 whitespace-nowrap">25,000</span>
+              <span id="hud2d-score-3" class="font-mono tabular-nums font-bold text-xs text-emerald-400 mt-1 whitespace-nowrap">25,000点</span>
             </div>
 
             <!-- CENTER CORE: CALLIGRAPHY ROUND & TILES COUNTER -->
-            <div class="flex-1 h-[86px] bg-gradient-to-b from-[#082217] to-[#03110a] rounded-xl border-2 border-amber-400/80 px-1 py-1 flex flex-col items-center justify-center shadow-md text-center z-10 min-w-0">
+            <div class="flex-1 h-[86px] bg-[#04140d] rounded-[2px] border border-[#5c8d74]/50 px-1 py-1 flex flex-col items-center justify-center text-center z-10 min-w-0">
               <div id="hud2d-round-text" class="text-base font-black text-amber-300 font-serif tracking-wider whitespace-nowrap">東一局</div>
               <div class="flex items-center justify-center gap-1.5 mt-0.5 whitespace-nowrap">
                 <!-- 100-pt Honba Stick (2x4 = 8 black dots) + Count -->
@@ -160,54 +179,54 @@
                       <span class="w-[1.5px] h-[1.5px] rounded-full bg-zinc-900 block"></span>
                     </span>
                   </span>
-                  <span id="hud2d-honba" class="text-[10px] font-mono text-zinc-300 font-bold">0</span>
+                  <span id="hud2d-honba" class="text-[10px] font-mono tabular-nums text-zinc-300 font-bold">0</span>
                 </div>
-                <span class="text-zinc-600 text-[10px]">|</span>
+                <span class="text-[#5c8d74]/50 text-[10px]">|</span>
                 <!-- 1,000-pt Riichi Pot Stick (1 red dot) + Count -->
                 <div class="flex items-center gap-1" title="Riichi Deposit Pot (1,000-pt sticks)">
                   <span class="inline-flex items-center justify-center w-6 h-2 rounded-[2px] bg-amber-100 border border-zinc-400/80 shadow-[0_1px_2px_rgba(0,0,0,0.5)]">
                     <span class="w-[2.5px] h-[2.5px] rounded-full bg-rose-600 block shadow-sm"></span>
                   </span>
-                  <span id="hud2d-riichi-pot" class="text-[9px] text-amber-300 font-mono font-bold">0</span>
+                  <span id="hud2d-riichi-pot" class="text-[9px] text-amber-300 font-mono tabular-nums font-bold">0</span>
                 </div>
               </div>
               <!-- Wall Remaining Count (Nokori) -->
-              <span id="hud2d-remaining" class="text-[10px] font-mono text-emerald-400 font-bold mt-0.5 whitespace-nowrap"><span class="text-[13px] leading-none">残</span> 69</span>
+              <span id="hud2d-remaining" class="text-[10px] font-mono tabular-nums text-[#9bc2ac] font-bold mt-0.5 whitespace-nowrap"><span class="text-[13px] leading-none">残</span> 69</span>
             </div>
 
             <!-- RIGHT: SEAT 1 / TAKAHASHI -->
-            <div id="hud2d-seat-1" class="relative w-[104px] flex flex-col items-center justify-center py-1.5 px-1 rounded-lg bg-[#04150e] border border-zinc-700/60 transition shadow-sm">
+            <div id="hud2d-seat-1" class="relative w-[104px] flex flex-col items-center justify-center py-1.5 px-1 rounded-[2px] bg-transparent border border-transparent transition">
               <div class="flex items-center gap-1 w-full justify-center">
-                <span id="hud2d-wind-1" class="w-4 h-4 shrink-0 rounded bg-sky-950 text-sky-300 font-black flex items-center justify-center text-[9px] border border-sky-500/40">南</span>
+                <span id="hud2d-wind-1" class="w-4 h-4 shrink-0 rounded-[2px] bg-sky-950 text-sky-300 font-black flex items-center justify-center text-[9px] border border-sky-500/40">南</span>
                 <span id="hud2d-name-1" class="text-[10.5px] font-bold text-zinc-200 truncate">Takahashi</span>
-                <span id="hud2d-oya-1" class="px-1 py-0.5 rounded bg-amber-500 text-black font-black text-[8px] leading-none shrink-0 shadow hidden">親</span>
+                <span id="hud2d-oya-1" class="px-1 py-0.5 rounded-[2px] bg-amber-500 text-black font-black text-[8px] leading-none shrink-0 hidden">親</span>
               </div>
-              <span id="hud2d-score-1" class="font-mono font-bold text-xs text-sky-400 mt-1 whitespace-nowrap">25,000</span>
+              <span id="hud2d-score-1" class="font-mono tabular-nums font-bold text-xs text-sky-400 mt-1 whitespace-nowrap">25,000点</span>
             </div>
           </div>
 
           <!-- BOTTOM: SEAT 0 / YOU -->
-          <div id="hud2d-seat-0" class="relative w-full flex items-center justify-between px-3 py-1.5 rounded-lg bg-[#062417] border border-emerald-400/80 transition shadow">
+          <div id="hud2d-seat-0" class="relative w-full flex items-center justify-between px-3 py-1.5 rounded-[2px] bg-transparent border border-transparent transition">
             <div class="flex items-center gap-2">
-              <span id="hud2d-wind-0" class="w-4 h-4 rounded bg-zinc-800 text-zinc-200 font-black flex items-center justify-center text-[9px] border border-zinc-400/50 shadow">東</span>
+              <span id="hud2d-wind-0" class="w-4 h-4 rounded-[2px] bg-zinc-800 text-zinc-200 font-black flex items-center justify-center text-[9px] border border-zinc-400/50">東</span>
               <span id="hud2d-name-0" class="text-xs font-black text-amber-300">YOU</span>
             </div>
             <div class="flex items-center gap-2">
-              <span id="hud2d-oya-0" class="px-1.5 py-0.5 rounded bg-amber-500 text-black font-black text-[9px] tracking-tight shadow hidden">親</span>
-              <span id="hud2d-score-0" class="font-mono font-extrabold text-xs text-zinc-200">25,000</span>
+              <span id="hud2d-oya-0" class="px-1.5 py-0.5 rounded-[2px] bg-amber-500 text-black font-black text-[9px] tracking-tight hidden">親</span>
+              <span id="hud2d-score-0" class="font-mono tabular-nums font-extrabold text-xs text-zinc-200">25,000点</span>
             </div>
           </div>
 
         </div>
 
         <!-- COMPACT COLUMN VIEW (Round, Tiles, Honba, Pot, Player Scores stacked in a column) -->
-        <div id="hud2d-compact-view" class="hidden w-[176px] bg-[#020b07] rounded-md border border-emerald-500/30 hover:border-emerald-400/70 transition-all p-2 flex flex-col gap-1.5 shadow-2xl text-xs">
+        <div id="hud2d-compact-view" class="hidden w-[176px] bg-[#020b07]/95 rounded-[2px] border border-[#5c8d74]/45 hover:border-[#86b89c]/75 transition-all p-2 flex flex-col gap-1.5 shadow-2xl text-xs">
           <!-- Round, Tiles, Honba Stick, Pot Stick Column Block -->
-          <div class="bg-gradient-to-b from-[#082217] to-[#03110a] rounded-lg border border-amber-400/80 px-2 py-1.5 flex flex-col gap-1 shadow-md">
+          <div class="bg-[#04140d] rounded-[2px] border border-[#5c8d74]/45 px-2 py-1.5 flex flex-col gap-1">
             <div class="flex items-center justify-center">
               <span id="hud2d-col-round" class="text-xs font-black text-amber-300 font-serif tracking-wider">東一局</span>
             </div>
-            <div class="flex items-center justify-between pt-0.5 border-t border-emerald-500/20">
+            <div class="flex items-center justify-between pt-0.5 border-t border-[#5c8d74]/25">
               <!-- 100-pt Honba Stick (2x4 = 8 black dots) -->
               <span class="inline-flex items-center justify-center w-7 h-2 rounded-[2px] bg-amber-100 border border-zinc-400/80 shadow-[0_1px_2px_rgba(0,0,0,0.5)] px-0.5" title="Honba Stick (100 pts)">
                 <span class="grid grid-cols-4 gap-[1.5px] items-center">
@@ -221,23 +240,23 @@
                   <span class="w-[1.5px] h-[1.5px] rounded-full bg-zinc-900 block"></span>
                 </span>
               </span>
-              <span id="hud2d-col-honba" class="text-xs font-mono text-zinc-200 font-bold">0</span>
+              <span id="hud2d-col-honba" class="text-xs font-mono tabular-nums text-zinc-200 font-bold">0</span>
             </div>
             <div class="flex items-center justify-between">
               <!-- 1,000-pt Riichi Pot Stick (1 red dot) -->
               <span class="inline-flex items-center justify-center w-7 h-2 rounded-[2px] bg-amber-100 border border-zinc-400/80 shadow-[0_1px_2px_rgba(0,0,0,0.5)]" title="Riichi Stick (1,000 pts)">
                 <span class="w-[2.5px] h-[2.5px] rounded-full bg-rose-600 block shadow-sm"></span>
               </span>
-              <span id="hud2d-col-pot" class="text-xs font-mono text-amber-300 font-bold">0</span>
+              <span id="hud2d-col-pot" class="text-xs font-mono tabular-nums text-amber-300 font-bold">0</span>
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-xs leading-none text-emerald-400/80 font-bold">残</span>
-              <span id="hud2d-col-remaining" class="text-xs font-mono text-emerald-400 font-bold">69</span>
+              <span class="text-xs leading-none text-[#9bc2ac] font-bold">残</span>
+              <span id="hud2d-col-remaining" class="text-xs font-mono tabular-nums text-[#9bc2ac] font-bold">69</span>
             </div>
           </div>
 
           <!-- 4 Player Scores Column (rows rendered by renderHudTemplates) -->
-          <div id="hud2d-col-rows" class="flex flex-col gap-1"></div>
+          <div id="hud2d-col-rows" class="flex flex-col divide-y divide-[#5c8d74]/15"></div>
         </div>
       </div>
 
@@ -245,128 +264,133 @@
       <canvas id="webgl-table-canvas" width="1120" height="640" class="w-full h-[500px] md:h-[580px] block"></canvas>
 
       <!-- NEW GAME / HAIPAI CEREMONY OVERLAY BANNER -->
-      <div id="ceremony-toast" class="hidden absolute top-3 left-3 z-30 px-4 py-2.5 rounded-2xl bg-[#041a10]/95 border-2 border-amber-400/90 backdrop-blur-md text-white shadow-2xl pointer-events-none transition-all max-w-md"></div>
+      <div id="ceremony-toast" class="hidden absolute top-3 left-3 z-30 px-4 py-2.5 rounded-[2px] bg-[#041a10]/95 border border-[#86b89c]/65 border-l-2 border-l-[#86b89c] backdrop-blur-md text-white shadow-2xl pointer-events-none transition-all max-w-md"></div>
 
       <!-- FURITEN / BLOCKED-WIN EXPLANATION TOAST -->
-      <div id="furiten-toast" class="hidden absolute top-3 left-3 z-40 px-3.5 py-2.5 rounded-2xl bg-rose-950/95 border-2 border-rose-500/90 backdrop-blur-md text-white shadow-2xl pointer-events-none transition-all max-w-md"></div>
+      <div id="furiten-toast" class="hidden absolute top-3 left-3 z-40 px-3.5 py-2.5 rounded-[2px] bg-rose-950/95 border border-rose-500/75 border-l-2 border-l-rose-400 backdrop-blur-md text-white shadow-2xl pointer-events-none transition-all max-w-md"></div>
 
       <!-- RIICHI WAIT TILES HOVER POPUP (ANCHORED BOTTOM-RIGHT, COMPACT FIT-CONTENT BUILDING LEFTWARD) -->
-      <div id="riichi-wait-popup" class="hidden absolute bottom-16 right-3 z-30 w-fit max-w-[calc(100%-1.5rem)] px-2.5 py-2 rounded-2xl bg-[#041a10]/95 border-2 border-amber-400/90 backdrop-blur-md text-white shadow-2xl pointer-events-none transition-all"></div>
+      <div id="riichi-wait-popup" class="hidden absolute bottom-16 right-3 z-30 w-fit max-w-[calc(100%-1.5rem)] px-2.5 py-2 rounded-[2px] bg-[#041a10]/95 border border-[#86b89c]/65 backdrop-blur-md text-white shadow-2xl pointer-events-none transition-all"></div>
+
+      <!-- CALL FX: SUBTLE EDGE FLASH & DRAMATIC SLASH/STRIP OVERLAY LAYER -->
+      <div id="call-fx-edge-flash" class="call-fx-edge-flash hidden"></div>
+      <div id="call-fx-layer" class="absolute inset-0 z-[28] pointer-events-none overflow-hidden"></div>
 
       <!-- CALL INTERRUPT BAR (RIICHI, TSUMO, RON, PON) - CENTERED FLOATING ACTION PILL -->
-      <div id="action-call-bar" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-xl bg-[#041a10]/95 border border-amber-400/80 backdrop-blur-md flex flex-wrap items-center justify-center gap-2.5 text-white shadow-2xl max-w-[94%]">
+      <div id="action-call-bar" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-[2px] bg-[#041a10]/95 border border-[#86b89c]/70 backdrop-blur-md flex flex-wrap items-center justify-center gap-2.5 text-white shadow-2xl max-w-[94%]">
         <span id="action-call-prompt" class="text-xs font-medium whitespace-nowrap">Call opportunity detected!</span>
         <div id="action-call-buttons" class="flex items-center gap-2 shrink-0"></div>
       </div>
 
       <!-- ROUND WIN / RESULT MODAL WITH DETAILED YAKU & FU BREAKDOWN -->
       <div id="round-result-modal" class="hidden absolute inset-0 bg-black/85 backdrop-blur-md p-3 md:p-4 flex flex-col items-center justify-center text-white z-30 overflow-y-auto">
-        <div class="max-w-md w-full max-h-full bg-[#072418] border border-emerald-400/50 rounded-2xl p-4 shadow-2xl flex flex-col gap-3 overflow-hidden">
-          <div class="flex items-center justify-between border-b border-white/10 pb-2.5 shrink-0">
+        <div class="max-w-md w-full max-h-full bg-[#051c13] border border-[#5c8d74]/55 rounded-[2px] p-4 shadow-2xl flex flex-col gap-3 overflow-hidden">
+          <div class="flex items-center justify-between border-b border-[#5c8d74]/25 pb-2.5 shrink-0">
             <div>
-              <span id="result-badge" class="text-xs font-bold uppercase px-2 py-0.5 rounded bg-emerald-500 text-black">TSUMO AGARI</span>
+              <span id="result-badge" class="text-xs font-bold uppercase px-2 py-0.5 rounded-[2px] bg-[#86b89c] text-[#03140c]">TSUMO AGARI</span>
               <h3 id="result-title" class="text-base md:text-lg font-bold mt-1 text-white">Hand Complete!</h3>
             </div>
             <div class="text-right shrink-0">
-              <div id="result-tier" class="text-xs font-bold text-amber-400">MANGAN</div>
-              <div id="result-points" class="text-xl font-mono font-extrabold text-emerald-400">+8,000</div>
+              <div id="result-tier" class="text-xs font-bold text-amber-300">MANGAN</div>
+              <div id="result-points" class="text-xl font-mono tabular-nums font-extrabold text-[#b7d9c6]">+8,000</div>
             </div>
           </div>
           <div class="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
-            <div id="result-winning-tiles" class="flex flex-wrap gap-1 justify-center py-2 bg-black/40 rounded-xl p-2"></div>
-            <div id="result-scores-standings" class="space-y-1.5 bg-black/40 border border-emerald-500/30 rounded-xl p-2.5 text-xs"></div>
+            <div id="result-winning-tiles" class="flex flex-wrap gap-1 justify-center py-2 bg-black/40 border border-[#5c8d74]/20 rounded-[2px] p-2"></div>
+            <div id="result-scores-standings" class="space-y-1.5 bg-black/40 border border-[#5c8d74]/25 rounded-[2px] p-2.5 text-xs"></div>
             <div id="result-yaku-list" class="space-y-1 text-xs"></div>
-            <div id="result-fu-breakdown" class="text-[11px] p-2 rounded-lg bg-black/30 border border-white/10 text-zinc-300 space-y-0.5"></div>
+            <div id="result-fu-breakdown" class="text-[11px] p-2 rounded-[2px] bg-black/30 border border-[#5c8d74]/20 text-zinc-300 space-y-0.5"></div>
           </div>
-          <div class="pt-2 border-t border-white/10 flex flex-wrap gap-2 shrink-0">
-            <button onclick="toggleInspectTable(true)" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-300 font-bold text-xs transition">
-              👁️ View Table (卓を見る)
+          <div class="pt-2 border-t border-[#5c8d74]/25 flex flex-wrap gap-2 shrink-0">
+            <button onclick="toggleInspectTable(true)" class="px-3 py-2 rounded-[2px] bg-[#4a7c63]/15 hover:bg-[#4a7c63]/30 border border-[#5c8d74]/50 text-[#d8ede1] font-semibold text-xs transition">
+              View Table
             </button>
-            <button onclick="closeResultAndDeal('random', true)" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition">
-              Next Round (Next 局)
+            <button onclick="closeResultAndDeal('random', true)" class="flex-1 py-2 rounded-[2px] bg-[#86b89c] hover:bg-[#9ec9b1] text-[#03140c] font-bold text-xs transition">
+              Next Round
             </button>
           </div>
         </div>
       </div>
 
       <!-- FLOATING PILL BAR WHEN INSPECTING TABLE AFTER ROUND END (CONTROLS LOCKED) -->
-      <div id="inspect-table-bar" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-2xl bg-[#041a10]/95 border-2 border-amber-400/90 backdrop-blur-md flex items-center gap-3 text-white shadow-2xl">
-        <span class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+      <div id="inspect-table-bar" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-[2px] bg-[#041a10]/95 border border-[#86b89c]/70 backdrop-blur-md flex items-center gap-3 text-white shadow-2xl">
+        <span class="text-xs font-semibold text-[#d8ede1] flex items-center gap-1.5">
           <span>🔒</span>
           <span>Round Ended — Inspecting Table (Controls Disabled)</span>
         </span>
-        <button onclick="toggleInspectTable(false)" class="px-3 py-1 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs shadow transition">
+        <button onclick="toggleInspectTable(false)" class="px-3 py-1 rounded-[2px] bg-[#4a7c63]/20 hover:bg-[#4a7c63]/35 border border-[#5c8d74]/50 text-[#d8ede1] font-semibold text-xs transition">
           📊 Show Score Display
         </button>
-        <button onclick="closeResultAndDeal('random', true)" class="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow transition">
-          Next Round (Next 局)
+        <button onclick="closeResultAndDeal('random', true)" class="px-3 py-1 rounded-[2px] bg-[#86b89c] hover:bg-[#9ec9b1] text-[#03140c] font-bold text-xs transition">
+          Next Round
         </button>
       </div>
 
     </div>
 
     <!-- LOWER SECTION: SENSEI COACH & OPPONENTS PROFILE -->
-    <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+    <div class="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-[#5c8d74]/25 bg-[#062115]/95">
       
       <!-- SENSEI X-RAY COACH & MASTER ARTICLES (7 COLS) -->
-      <div class="md:col-span-7 bg-[#062115]/90 border border-emerald-500/25 rounded-2xl p-3 shadow-lg space-y-2.5">
-<!-- TAB BAR: LIVE COACH vs. SENSEI ARTICLES -->
-        <div class="flex items-center justify-between border-b border-emerald-500/20 pb-2">
-          <div class="flex items-center gap-2">
-            <h2 class="font-bold text-sm text-white flex items-center gap-1.5">
+      <div class="md:col-span-7 p-3 space-y-2.5">
+        <!-- TAB BAR: LIVE COACH vs. SENSEI ARTICLES -->
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#5c8d74]/25">
+          <div class="flex items-center gap-3">
+            <h2 class="font-bold text-sm text-white pb-1.5">
               <span>雀聖 Jansei Coach</span>
             </h2>
-            <div class="flex items-center rounded-lg bg-black/40 p-0.5 border border-emerald-500/30 text-xs">
-              <button onclick="switchSenseiTab('live')" id="tab-btn-live" class="px-2.5 py-0.5 rounded font-bold bg-emerald-600 text-white shadow transition">
+            <div class="flex items-center gap-1">
+              <button onclick="switchSenseiTab('live')" id="tab-btn-live" class="px-2.5 py-1.5 -mb-px text-xs font-bold text-[#d8ede1] border-b-2 border-[#86b89c] transition">
                 🎯 Live 受け入れ (うけいれ)
               </button>
-              <button onclick="switchSenseiTab('articles')" id="tab-btn-articles" class="px-2.5 py-0.5 rounded font-semibold text-emerald-300 hover:text-white transition">
+              <button onclick="switchSenseiTab('articles')" id="tab-btn-articles" class="px-2.5 py-1.5 -mb-px text-xs font-medium text-[#86ad97] border-b-2 border-transparent hover:text-[#d8ede1] transition">
                 📚 Articles &amp; Guides
               </button>
             </div>
           </div>
-          <div class="flex items-center gap-1.5">
-            <button onclick="toggleHandShapes()" id="btn-toggle-shapes" class="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-600 text-white border border-emerald-400/50 shadow transition" title="Toggle 5-Block Melds & Shapes Breakdown">
+          <div class="flex items-center gap-1.5 pb-1.5">
+            <button onclick="toggleHandShapes()" id="btn-toggle-shapes" class="px-2 py-0.5 rounded-[2px] text-[11px] font-semibold bg-[#4a7c63]/25 text-[#d8ede1] border border-[#86b89c]/50 transition" title="Toggle 5-Block Melds & Shapes Breakdown">
               Shapes
             </button>
-            <button onclick="openArticlesModal('furiten')" id="coach-furiten-badge" class="hidden text-[11px] font-extrabold px-2 py-0.5 rounded bg-rose-950/90 text-rose-300 border border-rose-500/70 shadow hover:bg-rose-900 transition cursor-pointer" title="振聴 (フリテン) active — ツモ only. Click to read the 振聴 guide.">⚠️ 振聴 FURITEN (ツモ Only)</button>
-            <span id="coach-shanten-tag" class="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">1-向聴 (シャンテン)</span>
+            <button onclick="openArticlesModal('furiten')" id="coach-furiten-badge" class="hidden text-[11px] font-extrabold px-2 py-0.5 rounded-[2px] bg-rose-950/90 text-rose-300 border border-rose-500/70 hover:bg-rose-900 transition cursor-pointer" title="振聴 (フリテン) active — ツモ only. Click to read the 振聴 guide.">⚠️ 振聴 FURITEN (ツモ Only)</button>
+            <span id="coach-shanten-tag" class="text-xs font-mono font-bold px-2 py-0.5 rounded-[2px] bg-[#86b89c] text-[#03140c] border border-[#b7d9c6]/60">1-向聴 (シャンテン)</span>
           </div>
         </div>
-
         <!-- VIEW 1: LIVE UKEIRE COACH (DEFAULT) -->
-        <div id="sensei-view-live" class="space-y-2">
-          <div id="sensei-hand-blocks" class="p-2 rounded-xl bg-[#041a10] border border-emerald-500/25 space-y-1.5"></div>
-          <p class="text-xs text-emerald-200/70">Real-Time 受け入れ Tile Acceptance • Click any recommendation or hand tile to discard</p>
-          <div id="sensei-top-discards" class="space-y-1.5"></div>
+        <div id="sensei-view-live" class="space-y-2.5">
+          <div id="sensei-hand-blocks" class="border-b border-[#5c8d74]/20 pb-2.5 space-y-1.5"></div>
+          <div id="sensei-ukeire-section" class="space-y-2.5">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-[#9bc2ac]">受け入れ Outs • Click a tile to discard</p>
+            <div id="sensei-top-discards" class="divide-y divide-[#5c8d74]/20 border-t border-b border-[#5c8d74]/20"></div>
+          </div>
         </div>
 
         <!-- VIEW 2: SENSEI ARTICLES & MASTER GUIDES -->
         <div id="sensei-view-articles" class="hidden space-y-2.5">
-          <!-- ARTICLE SUB-NAVIGATION PILLS -->
-          <div class="flex flex-wrap items-center gap-1 text-[11px] bg-black/40 p-1 rounded-xl border border-emerald-500/25">
-            <button onclick="switchArticle('starter')" id="art-btn-starter" class="px-2.5 py-1 rounded-lg font-semibold text-emerald-200 hover:bg-white/10">
+          <!-- ARTICLE SUB-NAVIGATION UNDERLINE TABS -->
+          <div class="flex flex-wrap items-center gap-x-1 border-b border-[#5c8d74]/25 text-[11px]">
+            <button onclick="switchArticle('starter')" id="art-btn-starter" class="-mb-px px-2 py-1.5 border-b-2 font-medium text-[#86ad97] border-transparent hover:text-[#d8ede1] transition">
               🌱 Starter Guide
             </button>
-            <button onclick="switchArticle('defense')" id="art-btn-defense" class="px-2.5 py-1 rounded-lg font-bold bg-emerald-600 text-white shadow">
+            <button onclick="switchArticle('defense')" id="art-btn-defense" class="-mb-px px-2 py-1.5 border-b-2 font-bold text-[#d8ede1] border-[#86b89c] transition">
               🛡️ Defensive Play
             </button>
-            <button onclick="switchArticle('furiten')" id="art-btn-furiten" class="px-2.5 py-1 rounded-lg font-semibold text-rose-300 hover:bg-white/10">
+            <button onclick="switchArticle('furiten')" id="art-btn-furiten" class="-mb-px px-2 py-1.5 border-b-2 font-medium text-[#86ad97] border-transparent hover:text-[#d8ede1] transition">
               ⚠️ 振聴 (フリテン)
             </button>
-            <button onclick="switchArticle('janki')" id="art-btn-janki" class="px-2.5 py-1 rounded-lg font-semibold text-amber-300 hover:bg-white/10">
+            <button onclick="switchArticle('janki')" id="art-btn-janki" class="-mb-px px-2 py-1.5 border-b-2 font-medium text-[#86ad97] border-transparent hover:text-[#d8ede1] transition">
               👹 雀鬼流 (じゃんきりゅう)
             </button>
-            <button onclick="switchArticle('yaku')" id="art-btn-yaku" class="px-2.5 py-1 rounded-lg font-semibold text-emerald-200 hover:bg-white/10">
+            <button onclick="switchArticle('yaku')" id="art-btn-yaku" class="-mb-px px-2 py-1.5 border-b-2 font-medium text-[#86ad97] border-transparent hover:text-[#d8ede1] transition">
               🀄 All 役 (ヤク) Hands
             </button>
-            <button onclick="switchArticle('fu')" id="art-btn-fu" class="px-2.5 py-1 rounded-lg font-semibold text-emerald-200 hover:bg-white/10">
+            <button onclick="switchArticle('fu')" id="art-btn-fu" class="-mb-px px-2 py-1.5 border-b-2 font-medium text-[#86ad97] border-transparent hover:text-[#d8ede1] transition">
               🧮 符 (フ) Guide
             </button>
-            <button onclick="switchArticle('scoring')" id="art-btn-scoring" class="px-2.5 py-1 rounded-lg font-semibold text-emerald-200 hover:bg-white/10">
+            <button onclick="switchArticle('scoring')" id="art-btn-scoring" class="-mb-px px-2 py-1.5 border-b-2 font-medium text-[#86ad97] border-transparent hover:text-[#d8ede1] transition">
               ⚡ Scoring &amp; Tables
             </button>
-            <button onclick="switchArticle('cheatsheet')" id="art-btn-cheatsheet" class="px-2.5 py-1 rounded-lg font-semibold text-amber-300 hover:bg-white/10">
+            <button onclick="switchArticle('cheatsheet')" id="art-btn-cheatsheet" class="-mb-px px-2 py-1.5 border-b-2 font-medium text-[#86ad97] border-transparent hover:text-[#d8ede1] transition">
               📜 役 (ヤク) Cheat Sheet
             </button>
           </div>
@@ -805,29 +829,28 @@
 
           <!-- ARTICLE 5: VISUAL YAKU CHEAT SHEET (OPENS FULL-SCREEN SCROLLABLE VIEW) -->
           <div id="art-content-cheatsheet" class="article-body hidden max-h-[360px] overflow-y-auto pr-1 space-y-2 text-xs text-emerald-100">
-            <div class="p-2.5 rounded-xl bg-black/40 border border-amber-400/40 flex items-center justify-between gap-2">
+            <div class="p-2.5 rounded-[2px] bg-black/40 border border-[#5c8d74]/35 flex items-center justify-between gap-2">
               <div>
-                <h3 class="font-bold text-sm text-amber-300">📜 Visual 役 (ヤク) Reference Sheet (v1.6)</h3>
-                <p class="text-[11px] text-emerald-200/70">Click the sheet or button to open full-screen scrollable mode.</p>
+                <h3 class="font-bold text-sm text-[#d8ede1]">📜 Visual 役 (ヤク) Reference Sheet (v1.6)</h3>
+                <p class="text-[11px] text-[#86ad97]">Click the sheet or button to open full-screen scrollable mode.</p>
               </div>
-              <button onclick="openFullScreenCheatSheet()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs shadow shrink-0 transition">
+              <button onclick="openFullScreenCheatSheet()" class="px-3 py-1.5 rounded-[2px] bg-[#86b89c] hover:bg-[#9ec9b1] text-[#03140c] font-bold text-xs shrink-0 transition">
                 ⛶ Full Screen
               </button>
             </div>
-            <img src="src/assets/Yakus-v1.6-en.jpg" alt="Riichi Mahjong Yaku Cheat Sheet v1.6" onclick="openFullScreenCheatSheet()" class="w-full h-auto rounded-xl border border-emerald-500/30 cursor-zoom-in shadow-lg" />
+            <img src="src/assets/Yakus-v1.6-en.jpg" alt="Riichi Mahjong Yaku Cheat Sheet v1.6" onclick="openFullScreenCheatSheet()" class="w-full h-auto rounded-[2px] border border-[#5c8d74]/35 cursor-zoom-in shadow-lg" />
           </div>
         </div>
       </div>
 
       <!-- NYC CLUB OPPONENTS BREAKDOWN (5 COLS) -->
-      <div class="md:col-span-5 bg-[#062115]/90 border border-emerald-500/25 rounded-2xl p-3 shadow-lg space-y-2.5">
-        <div class="border-b border-emerald-500/20 pb-2">
-          <h3 class="font-bold text-sm text-white">🀄 NYC Table Opponents</h3>
-          <p class="text-xs text-emerald-200/70">Live status, scores, and playstyle archetypes from the NYC Riichi circuit</p>
+      <div class="md:col-span-5 p-3 space-y-2.5">
+        <div class="border-b border-[#5c8d74]/25 pb-2">
+          <h3 class="font-bold text-sm text-white">NYC Table Opponents</h3>
+          <p class="text-[11px] text-[#86ad97]/80">Status & scores</p>
         </div>
-        <div class="space-y-2 text-xs">
+        <div id="bot-cards" class="divide-y divide-[#5c8d74]/20 text-xs">
           <!-- SEATS 1-3: Bot profile cards (rendered by renderHudTemplates) -->
-          <div id="bot-cards" class="contents"></div>
         </div>
       </div>
 
@@ -835,14 +858,46 @@
 
   </div>
 
+  <!-- SETTINGS DIALOG (anchored directly under New Game button, left-aligned) -->
+  <div id="settings-modal" onclick="if (event.target === this) closeSettingsModal()" class="hidden fixed inset-0 z-40 bg-black/20">
+    <div id="settings-card" class="fixed w-[420px] max-w-[calc(100vw-1.5rem)] bg-[#051c13] border border-[#5c8d74]/60 rounded-[2px] shadow-2xl text-white">
+      <div class="flex items-center justify-between px-4 py-2.5 border-b border-[#5c8d74]/30 bg-[#04140d]">
+        <h3 class="text-sm font-bold tracking-wide text-[#d8ede1]">Settings</h3>
+        <button onclick="closeSettingsModal()" class="px-2 py-0.5 rounded-[2px] text-xs font-bold text-[#86ad97] hover:text-white hover:bg-[#4a7c63]/20 transition">✕</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <!-- Player Name Box -->
+        <div class="p-3 rounded-[2px] border border-[#5c8d74]/35 bg-[#03130c] space-y-1.5">
+          <label for="settings-player-name" class="block text-[11px] font-bold uppercase tracking-wider text-[#9bc2ac]">Player Name</label>
+          <input id="settings-player-name" type="text" maxlength="16" value="YOU" placeholder="YOU" oninput="updatePlayerName(this.value)" class="w-full px-2.5 py-1.5 rounded-[2px] bg-[#062115] border border-[#5c8d74]/45 focus:border-[#86b89c] focus:outline-none text-sm font-bold text-amber-300 placeholder:text-zinc-500" />
+        </div>
+
+        <!-- Tile Backs Box (generous room so the 8-color ring never clips the footer/edges) -->
+        <div class="px-4 py-12 pr-16 rounded-[2px] border border-[#5c8d74]/35 bg-[#03130c] flex items-center justify-between gap-4 min-h-[156px]">
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-[#9bc2ac]">Tile Backs</div>
+            <div id="settings-tile-back-name" class="text-xs font-semibold text-zinc-200 mt-0.5">Gold</div>
+          </div>
+          <div class="relative w-9 h-9 shrink-0">
+            <div id="tile-back-wheel-ring" class="hidden absolute inset-0 z-50 pointer-events-none"></div>
+            <button onclick="toggleTileBackWheel()" id="settings-tile-back-swatch" title="Click to choose tile back color" class="relative z-40 w-9 h-9 rounded-[2px] border-2 border-white/70 hover:border-white shadow-md cursor-pointer transition" style="background-color: #fab93d;"></button>
+          </div>
+        </div>
+      </div>
+      <div class="px-4 py-2.5 border-t border-[#5c8d74]/25 bg-[#04140d] flex justify-end">
+        <button onclick="closeSettingsModal()" class="px-3.5 py-1.5 rounded-[2px] bg-[#86b89c] hover:bg-[#9ec9b1] text-[#03140c] font-bold text-xs transition">Done</button>
+      </div>
+    </div>
+  </div>
+
   <!-- FULL-SCREEN SCROLLABLE YAKU CHEAT SHEET OVERLAY -->
   <div id="yaku-cheatsheet-fullscreen-modal" class="hidden fixed inset-0 z-50 bg-black/95 overflow-y-auto overflow-x-auto">
-    <div class="sticky top-0 left-0 right-0 z-10 flex items-center justify-between px-4 py-2.5 bg-[#041a10]/90 border-b border-emerald-500/40 backdrop-blur-md">
+    <div class="sticky top-0 left-0 right-0 z-10 flex items-center justify-between px-4 py-2.5 bg-[#041a10]/95 border-b border-[#5c8d74]/40 backdrop-blur-md">
       <div class="flex items-center gap-2">
         <span class="text-base">📜</span>
-        <span class="font-extrabold text-sm text-amber-300 tracking-wide">リーチ (立直) 役 (ヤク) Reference Sheet — Full-Screen Scrollable View</span>
+        <span class="font-extrabold text-sm text-[#d8ede1] tracking-wide">リーチ (立直) 役 (ヤク) Reference Sheet — Full-Screen Scrollable View</span>
       </div>
-      <button onclick="closeFullScreenCheatSheet()" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs shadow-lg transition cursor-pointer">
+      <button onclick="closeFullScreenCheatSheet()" class="px-3.5 py-1.5 rounded-[2px] bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition cursor-pointer">
         ✕ Close Full Screen (ESC)
       </button>
     </div>

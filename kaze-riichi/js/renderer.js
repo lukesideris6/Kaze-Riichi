@@ -36,7 +36,7 @@ function updateCenterConsoleTexture() {
 
   for (const cfg of seatConfigs) {
     const isTurn = state.currentTurn === cfg.seat;
-    const scoreStr = state.scores[cfg.seat].toLocaleString();
+    const scoreStr = `${state.scores[cfg.seat].toLocaleString()}点`;
     const inRiichi = state.riichiDeclared[cfg.seat];
     const isDealer = (state.dealerSeat === cfg.seat);
     const windKanji = winds[(cfg.seat - (state.dealerSeat || 0) + 4) % 4];
@@ -85,27 +85,10 @@ function updateCenterConsoleTexture() {
 
     // Score String
     ctx.fillStyle = inRiichi ? '#f43f5e' : (isDealer ? '#fbbf24' : (cfg.seat === 0 ? '#e4e4e7' : '#6ee7b7'));
-    ctx.font = '900 68px monospace';
+    ctx.font = '900 56px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(scoreStr, px + 290, 2);
-
-    // Riichi Stick Bar
-    const sw = 320, sh = 24;
-    const sx = -sw / 2, sy = 68;
-    ctx.fillStyle = inRiichi ? '#fffbeb' : '#14291f';
-    ctx.strokeStyle = inRiichi ? '#e11d48' : 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 3;
-    roundRect(ctx, sx, sy, sw, sh, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    if (inRiichi) {
-      ctx.fillStyle = '#e11d48';
-      ctx.beginPath();
-      ctx.arc(0, sy + sh / 2, 8, 0, Math.PI * 2);
-      ctx.fill();
-    }
 
     ctx.restore();
   }
@@ -375,6 +358,565 @@ let diceProg = null;
 let diceVao = null;
 let diceIndexCount = 0;
 const DICE_SIZE = 1.30;
+
+let stickProg = null;
+let stickVao = null;
+let stickIndexCount = 0;
+const STICK_W = 3.70;
+const STICK_H = 0.24;
+const STICK_D = 0.36;
+const CONSOLE_H = 0.72;
+const CONSOLE_STICK_R = 4.93;
+
+let dustProg = null;
+let dustVao = null;
+let dustInstancePosSizeBuf = null;
+let dustInstanceColorAlphaBuf = null;
+const MAX_DUST = 160;
+const dustPosSizeData = new Float32Array(MAX_DUST * 4);
+const dustColorAlphaData = new Float32Array(MAX_DUST * 4);
+let lastAnimNow = 0;
+
+let shaftProg = null;
+let shaftDuctVao = null;
+let shaftDuctVertCount = 0;
+let shaftHatchVao = null;
+let shaftHatchVertCount = 0;
+
+let figurineProg = null;
+let figurineVao = null;
+let figurineIndexCount = 0;
+let lastIdleRedraw = 0;
+const figurineAnim = {
+  nextWaveAt: 0,
+  waveStart: -99999,
+  waveDuration: 2100,
+  mode: 'idle',
+  actionStart: -99999,
+  actionDuration: 0
+};
+
+function triggerFigurineAction(mode, durationMs) {
+  const now = performance.now();
+  figurineAnim.mode = mode;
+  figurineAnim.actionStart = now;
+  figurineAnim.actionDuration = durationMs || (mode === 'dance' ? 2500 : 3000);
+  requestTableRedraw();
+}
+
+function triggerFigurineRandomMove() {
+  const moves = ['dance', 'wave', 'cheer'];
+  const pick = moves[Math.floor(Math.random() * moves.length)];
+  const now = performance.now();
+  if (pick === 'wave') {
+    figurineAnim.mode = 'idle';
+    figurineAnim.waveStart = now;
+    figurineAnim.nextWaveAt = now + figurineAnim.waveDuration + 10000 + Math.random() * 29000;
+  } else if (pick === 'dance') {
+    triggerFigurineAction('dance', 2500);
+  } else {
+    triggerFigurineAction('cheer', 2400);
+  }
+  audioEngine.play('clack', 0.35);
+  requestTableRedraw();
+}
+
+function evalFigurineState(now) {
+  if (!figurineAnim.nextWaveAt) {
+    figurineAnim.nextWaveAt = now + 10000 + Math.random() * 29000;
+  }
+
+  let standAmt = 0.0;
+  let cheerAmt = 0.0;
+  let danceAmt = 0.0;
+  let dancePhase = 0.0;
+
+  if (figurineAnim.mode !== 'idle') {
+    const aElapsed = now - figurineAnim.actionStart;
+    if (aElapsed >= 0 && aElapsed < figurineAnim.actionDuration) {
+      const rampMs = 240;
+      const outStart = Math.max(rampMs, figurineAnim.actionDuration - 280);
+      let env = 1.0;
+      if (aElapsed < rampMs) {
+        const u = aElapsed / rampMs;
+        env = u * u * (3 - 2 * u);
+      } else if (aElapsed > outStart) {
+        const u = (aElapsed - outStart) / Math.max(1, figurineAnim.actionDuration - outStart);
+        env = 1.0 - u * u * (3 - 2 * u);
+      }
+      standAmt = env;
+      dancePhase = aElapsed * 0.011;
+      if (figurineAnim.mode === 'cheer') cheerAmt = env;
+      else if (figurineAnim.mode === 'dance') danceAmt = env;
+    } else {
+      figurineAnim.mode = 'idle';
+    }
+  }
+
+  if (figurineAnim.mode === 'idle' && now >= figurineAnim.nextWaveAt) {
+    figurineAnim.waveStart = now;
+    figurineAnim.nextWaveAt = now + figurineAnim.waveDuration + 10000 + Math.random() * 29000;
+  }
+
+  const breath = 0.5 + 0.5 * Math.sin(now * 0.0022);
+  const elapsed = now - figurineAnim.waveStart;
+  let waveRaise = 0.0;
+  let waveSwing = 0.0;
+  let isWaving = false;
+
+  if (figurineAnim.mode === 'idle' && elapsed >= 0 && elapsed < figurineAnim.waveDuration) {
+    isWaving = true;
+    const raiseMs = 350;
+    const holdEnd = figurineAnim.waveDuration - 350;
+    if (elapsed < raiseMs) {
+      const u = elapsed / raiseMs;
+      waveRaise = u * u * (3 - 2 * u);
+    } else if (elapsed < holdEnd) {
+      waveRaise = 1.0;
+    } else {
+      const u = (elapsed - holdEnd) / 350;
+      waveRaise = 1.0 - u * u * (3 - 2 * u);
+    }
+    waveSwing = Math.sin(elapsed * 0.013);
+  }
+
+  return { breath, waveRaise, waveSwing, isWaving, standAmt, cheerAmt, danceAmt, dancePhase };
+}
+
+function buildConsoleFigurineGeometry() {
+  const positions = [];
+  const normals = [];
+  const colors = [];
+  const partIds = [];
+  const indices = [];
+
+  function rotXZ(x, y, z, rotX, rotZ) {
+    let x1 = x, y1 = y, z1 = z;
+    if (rotX) {
+      const cx = Math.cos(rotX), sx = Math.sin(rotX);
+      const ny = y1 * cx - z1 * sx;
+      const nz = y1 * sx + z1 * cx;
+      y1 = ny; z1 = nz;
+    }
+    if (rotZ) {
+      const cz = Math.cos(rotZ), sz = Math.sin(rotZ);
+      const nx = x1 * cz - y1 * sz;
+      const ny = x1 * sz + y1 * cz;
+      x1 = nx; y1 = ny;
+    }
+    return [x1, y1, z1];
+  }
+
+  function addEllipsoid(cx, cy, cz, rx, ry, rz, rotX, rotZ, color, partId, segU = 16, segV = 12) {
+    const base = positions.length / 3;
+    for (let v = 0; v <= segV; v++) {
+      const phi = (v / segV) * Math.PI;
+      const sp = Math.sin(phi), cp = Math.cos(phi);
+      for (let u = 0; u <= segU; u++) {
+        const theta = (u / segU) * Math.PI * 2;
+        const ct = Math.cos(theta), st = Math.sin(theta);
+
+        const lx = rx * sp * ct;
+        const ly = ry * cp;
+        const lz = rz * sp * st;
+        const [px, py, pz] = rotXZ(lx, ly, lz, rotX, rotZ);
+
+        let nx = (sp * ct) / Math.max(0.001, rx);
+        let ny = cp / Math.max(0.001, ry);
+        let nz = (sp * st) / Math.max(0.001, rz);
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        const [rnx, rny, rnz] = rotXZ(nx / nLen, ny / nLen, nz / nLen, rotX, rotZ);
+
+        positions.push(cx + px, cy + py, cz + pz);
+        normals.push(rnx, rny, rnz);
+        colors.push(color[0], color[1], color[2]);
+        partIds.push(partId);
+      }
+    }
+    const stride = segU + 1;
+    for (let v = 0; v < segV; v++) {
+      for (let u = 0; u < segU; u++) {
+        const a = base + v * stride + u;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+  }
+
+  function addCapsule(p0, p1, r0, r1, color, partId, segU = 14, segV = 8) {
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const T = [dx / len, dy / len, dz / len];
+    const ref = Math.abs(T[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    let ux = ref[1] * T[2] - ref[2] * T[1];
+    let uy = ref[2] * T[0] - ref[0] * T[2];
+    let uz = ref[0] * T[1] - ref[1] * T[0];
+    const uLen = Math.hypot(ux, uy, uz) || 1;
+    const U = [ux / uLen, uy / uLen, uz / uLen];
+    const V = [
+      T[1] * U[2] - T[2] * U[1],
+      T[2] * U[0] - T[0] * U[2],
+      T[0] * U[1] - T[1] * U[0]
+    ];
+
+    const base = positions.length / 3;
+    const totalV = segV + 2;
+    for (let iv = 0; iv <= totalV; iv++) {
+      let cx, cy, cz, rad, tNorm;
+      if (iv === 0) {
+        cx = p0[0]; cy = p0[1]; cz = p0[2]; rad = r0; tNorm = -1;
+      } else if (iv === totalV) {
+        cx = p1[0]; cy = p1[1]; cz = p1[2]; rad = r1; tNorm = 1;
+      } else {
+        const s = (iv - 1) / segV;
+        cx = p0[0] + dx * s;
+        cy = p0[1] + dy * s;
+        cz = p0[2] + dz * s;
+        rad = r0 + (r1 - r0) * s;
+        tNorm = 0;
+      }
+
+      for (let iu = 0; iu <= segU; iu++) {
+        const ang = (iu / segU) * Math.PI * 2;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const rx = U[0] * ca + V[0] * sa;
+        const ry = U[1] * ca + V[1] * sa;
+        const rz = U[2] * ca + V[2] * sa;
+        if (tNorm !== 0) {
+          positions.push(cx + T[0] * tNorm * rad * 0.55, cy + T[1] * tNorm * rad * 0.55, cz + T[2] * tNorm * rad * 0.55);
+          normals.push(T[0] * tNorm, T[1] * tNorm, T[2] * tNorm);
+        } else {
+          positions.push(cx + rx * rad, cy + ry * rad, cz + rz * rad);
+          normals.push(rx, ry, rz);
+        }
+        colors.push(color[0], color[1], color[2]);
+        partIds.push(partId);
+      }
+    }
+    const stride = segU + 1;
+    for (let iv = 0; iv < totalV; iv++) {
+      for (let iu = 0; iu < segU; iu++) {
+        const a = base + iv * stride + iu;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+  }
+
+  // Color palette
+  const skin  = [0.84, 0.76, 0.59]; // Light olive skin
+  const shirt = [0.95, 0.95, 0.93]; // White shirt
+  const pants = [0.18, 0.39, 0.76]; // Blue pants
+  const shoe  = [0.16, 0.19, 0.23]; // Dark slate shoes
+  const hat   = [0.95, 0.45, 0.39]; // Salmon red hat
+
+  // Part 0: Seated lower body (blue pants hips, longer legs extending over the front console edge & dangling)
+  addEllipsoid(0.0, 0.20, 0.0, 0.40, 0.21, 0.31, 0, 0, pants, 0, 18, 12);
+  // Part 5: Thighs (pivot at hip) | Part 6: Shins + shoes (pivot at knee, then hip)
+  addCapsule([-0.20, 0.18, 0.06], [-0.20, 0.16, 0.47], 0.17, 0.155, pants, 5);
+  addCapsule([ 0.20, 0.18, 0.06], [ 0.20, 0.16, 0.47], 0.17, 0.155, pants, 5);
+  addCapsule([-0.20, 0.16, 0.47], [-0.20, -0.20, 0.52], 0.15, 0.135, pants, 6);
+  addCapsule([ 0.20, 0.16, 0.47], [ 0.20, -0.20, 0.52], 0.15, 0.135, pants, 6);
+  addEllipsoid(-0.21, -0.24, 0.62, 0.145, 0.105, 0.18, 0.08, 0, shoe, 6, 14, 10);
+  addEllipsoid( 0.21, -0.24, 0.62, 0.145, 0.105, 0.18, 0.08, 0, shoe, 6, 14, 10);
+
+  // Part 1: White-shirt rounded torso (Mr. Game & Watch chunky silhouette)
+  addEllipsoid(0.0, 0.62, -0.02, 0.37, 0.39, 0.28, 0, 0, shirt, 1, 18, 14);
+
+  // Part 2: Featureless light-olive head + prominent 3D round nose + salmon-red cap
+  addEllipsoid(0.0, 1.24, 0.02, 0.38, 0.36, 0.36, 0, 0, skin, 2, 20, 14);
+  addEllipsoid(0.0, 1.22, 0.40, 0.15, 0.14, 0.20, 0, 0, skin, 2, 16, 12);
+  addEllipsoid(0.0, 1.43, 0.0,  0.40, 0.24, 0.40, 0, 0, hat,  2, 20, 12);
+  addEllipsoid(0.0, 1.66, 0.0,  0.075, 0.055, 0.075, 0, 0, hat, 2, 12, 8);
+  addEllipsoid(0.0, 1.40, 0.34, 0.33, 0.055, 0.27, 0.16, 0, hat, 2, 18, 8);
+
+  // Part 3: Waving right arm (viewer's left, -X side)
+  addEllipsoid(-0.42, 0.78, 0.0, 0.15, 0.16, 0.15, 0, 0.25, shirt, 3, 14, 10);
+  addCapsule([-0.42, 0.74, 0.02], [-0.48, 0.32, 0.14], 0.105, 0.095, skin, 3);
+  addEllipsoid(-0.49, 0.26, 0.16, 0.135, 0.135, 0.135, 0, 0, skin, 3, 14, 10);
+
+  // Part 4: Resting left arm (viewer's right, +X side)
+  addEllipsoid(0.42, 0.76, 0.0, 0.15, 0.16, 0.15, 0, -0.25, shirt, 4, 14, 10);
+  addCapsule([0.42, 0.72, 0.03], [0.40, 0.32, 0.34], 0.105, 0.095, skin, 4);
+  addEllipsoid(0.39, 0.28, 0.38, 0.12, 0.12, 0.12, 0, 0, skin, 4, 14, 10);
+
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    colors: new Float32Array(colors),
+    partIds: new Float32Array(partIds),
+    indices: new Uint16Array(indices)
+  };
+}
+
+function buildWallElevatorShaftGeometry() {
+  const halfL = 16.575;
+  const halfD = 1.30;
+  const centerDist = 17.88;
+  const depth = 9.0;
+
+  const ductPos = [];
+  const ductUv = [];
+  const ductIsFloor = [];
+
+  function pushQuad(p0, p1, p2, p3, isFloor) {
+    ductPos.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
+    ductUv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+    ductIsFloor.push(isFloor, isFloor, isFloor, isFloor, isFloor, isFloor);
+  }
+
+  for (let s = 0; s < 4; s++) {
+    const vIn = centerDist - halfD;
+    const vOut = centerDist + halfD;
+    const pTL = seatRot(s, [-halfL, 0, vIn]);
+    const pTR = seatRot(s, [ halfL, 0, vIn]);
+    const pBR = seatRot(s, [ halfL, 0, vOut]);
+    const pBL = seatRot(s, [-halfL, 0, vOut]);
+    const bTL = [pTL[0], -depth, pTL[2]];
+    const bTR = [pTR[0], -depth, pTR[2]];
+    const bBR = [pBR[0], -depth, pBR[2]];
+    const bBL = [pBL[0], -depth, pBL[2]];
+
+    // 4 flat vertical duct walls pointing down to the floor
+    pushQuad(pTL, pTR, bTR, bTL, 0.0); // inner wall
+    pushQuad(pBR, pBL, bBL, bBR, 0.0); // outer wall
+    pushQuad(pBL, pTL, bTL, bBL, 0.0); // left end wall
+    pushQuad(pTR, pBR, bBR, bTR, 0.0); // right end wall
+    // Pitch-black floor abyss cap at y = -depth so background never peeks through
+    pushQuad(bTL, bTR, bBR, bBL, 1.0);
+  }
+
+  return {
+    positions: new Float32Array(ductPos),
+    uvs: new Float32Array(ductUv),
+    isFloor: new Float32Array(ductIsFloor),
+    vertCount: ductPos.length / 3
+  };
+}
+
+function buildWallHatchGeometry() {
+  // Each hatch cover is authored in Seat-0 local coords hinged along outer edge (vOut = 19.18)
+  // with local dv in [-2*halfD, 0]. Shader rotates dv around hinge by angle = (1 - uHatchFlip) * (PI/2).
+  const halfL = 16.575;
+  const halfD = 1.30;
+  const vOut = 17.88 + halfD;
+  const fullD = halfD * 2.0;
+
+  const positions = [];
+  const meta = []; // [seatIdx, dv]
+  for (let s = 0; s < 4; s++) {
+    positions.push(
+      -halfL, 0, vOut,
+       halfL, 0, vOut,
+       halfL, -fullD, vOut,
+      -halfL, 0, vOut,
+       halfL, -fullD, vOut,
+      -halfL, -fullD, vOut
+    );
+    meta.push(
+      s, 0.0,
+      s, 0.0,
+      s, -fullD,
+      s, 0.0,
+      s, -fullD,
+      s, -fullD
+    );
+  }
+  return {
+    positions: new Float32Array(positions),
+    meta: new Float32Array(meta),
+    vertCount: positions.length / 3
+  };
+}
+
+function buildRiichiStickGeometry(w, h, d) {
+  const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+
+  function addFace(p0, p1, p2, p3, norm) {
+    const base = positions.length / 3;
+    positions.push(...p0, ...p1, ...p2, ...p3);
+    normals.push(...norm, ...norm, ...norm, ...norm);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+
+  addFace([-hw,  hh,  hd], [ hw,  hh,  hd], [ hw,  hh, -hd], [-hw,  hh, -hd], [ 0,  1,  0]); // Top
+  addFace([-hw, -hh, -hd], [ hw, -hh, -hd], [ hw, -hh,  hd], [-hw, -hh,  hd], [ 0, -1,  0]); // Bottom
+  addFace([-hw, -hh,  hd], [ hw, -hh,  hd], [ hw,  hh,  hd], [-hw,  hh,  hd], [ 0,  0,  1]); // Front
+  addFace([ hw, -hh, -hd], [-hw, -hh, -hd], [-hw,  hh, -hd], [ hw,  hh, -hd], [ 0,  0, -1]); // Back
+  addFace([ hw, -hh,  hd], [ hw, -hh, -hd], [ hw,  hh, -hd], [ hw,  hh,  hd], [ 1,  0,  0]); // Right
+  addFace([-hw, -hh, -hd], [-hw, -hh,  hd], [-hw,  hh,  hd], [-hw,  hh, -hd], [-1,  0,  0]); // Left
+
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    indices: new Uint16Array(indices)
+  };
+}
+
+function getMeldWorldCenter(seat, meldIdx) {
+  let currentRight = 21.5;
+  const meldDist = 24.5 - 2.8;
+  const meldGap = 0.65;
+  const sMelds = (state.melds && state.melds[seat]) || [];
+  for (let i = 0; i < sMelds.length; i++) {
+    const m = sMelds[i];
+    const mW = (m.type === 'ankan')
+      ? (m.tiles.length * TILE_W)
+      : (TILE_H + (m.tiles.length - 1) * TILE_W);
+    if (i === meldIdx) {
+      const uMid = currentRight - mW * 0.5;
+      const [x, , z] = seatRot(seat, [uMid, 0, meldDist]);
+      const [ux, , uz] = seatRot(seat, [1, 0, 0]);
+      const [vx, , vz] = seatRot(seat, [0, 0, 1]);
+      return { x, z, ux, uz, vx, vz, width: mW };
+    }
+    currentRight = (currentRight - mW) - meldGap;
+  }
+  const [x, , z] = seatRot(seat, [16, 0, meldDist]);
+  return { x, z, ux: 1, uz: 0, vx: 0, vz: 1, width: 6 };
+}
+
+function spawnDustBurst(x, y, z, opts = {}) {
+  if (!state.dustParticles) state.dustParticles = [];
+  const count = opts.count || 16;
+  const spreadU = opts.spreadU || 2.4;
+  const spreadV = opts.spreadV || 0.7;
+  const ux = opts.ux !== undefined ? opts.ux : 1;
+  const uz = opts.uz !== undefined ? opts.uz : 0;
+  const vx = opts.vx !== undefined ? opts.vx : 0;
+  const vz = opts.vz !== undefined ? opts.vz : 1;
+  const minSize = opts.minSize || 0.85;
+  const maxSize = opts.maxSize || 2.15;
+  const minLife = opts.minLife || 0.45;
+  const maxLife = opts.maxLife || 0.72;
+  const speed = opts.speed || 3.8;
+  const upSpeed = opts.upSpeed || 1.25;
+  const baseAlpha = opts.alpha || 0.46;
+  const color = opts.color || [0.90, 0.94, 0.90];
+
+  for (let i = 0; i < count; i++) {
+    if (state.dustParticles.length >= MAX_DUST) state.dustParticles.shift();
+    const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
+    const ou = (Math.random() * 2 - 1) * spreadU * 0.5;
+    const ov = (Math.random() * 2 - 1) * spreadV * 0.5;
+    const spd = speed * (0.55 + Math.random() * 0.65);
+    const dirX = Math.cos(ang);
+    const dirZ = Math.sin(ang);
+    state.dustParticles.push({
+      x: x + ux * ou + vx * ov,
+      y: y + Math.random() * 0.14,
+      z: z + uz * ou + vz * ov,
+      vx: (ux * dirX + vx * dirZ) * spd,
+      vy: upSpeed * (0.45 + Math.random() * 0.85),
+      vz: (uz * dirX + vz * dirZ) * spd,
+      age: 0,
+      life: minLife + Math.random() * (maxLife - minLife),
+      startSize: minSize * (0.85 + Math.random() * 0.35),
+      endSize: maxSize * (0.85 + Math.random() * 0.45),
+      alpha: baseAlpha * (0.8 + Math.random() * 0.35),
+      color: color.slice()
+    });
+  }
+  requestTableRedraw();
+}
+
+function spawnMeldDust(seat, meldIdx) {
+  const c = getMeldWorldCenter(seat, meldIdx);
+  if (!state.dustParticles) state.dustParticles = [];
+  const count = 38;
+  const halfU = c.width * 0.59;
+  const halfV = TILE_H * 0.625;
+  const color = [0.91, 0.95, 0.91];
+
+  for (let i = 0; i < count; i++) {
+    if (state.dustParticles.length >= MAX_DUST) state.dustParticles.shift();
+    // Distribute evenly around the full outer perimeter of the meld tiles
+    const perim = 4 * (halfU + halfV);
+    let d = ((i + (Math.random() - 0.5) * 0.65) / count) * perim;
+    if (d < 0) d += perim;
+    let ou = 0, ov = 0, dirU = 0, dirV = 0;
+    const topLen = halfU * 2;
+    const sideLen = halfV * 2;
+    if (d < topLen) {
+      ou = -halfU + d; ov = -halfV;
+      dirU = (ou / Math.max(0.5, halfU)) * 0.45; dirV = -1;
+    } else if (d < topLen + sideLen) {
+      ou = halfU; ov = -halfV + (d - topLen);
+      dirU = 1; dirV = (ov / Math.max(0.5, halfV)) * 0.45;
+    } else if (d < topLen * 2 + sideLen) {
+      ou = halfU - (d - topLen - sideLen); ov = halfV;
+      dirU = (ou / Math.max(0.5, halfU)) * 0.45; dirV = 1;
+    } else {
+      ou = -halfU; ov = halfV - (d - topLen * 2 - sideLen);
+      dirU = -1; dirV = (ov / Math.max(0.5, halfV)) * 0.45;
+    }
+    const len = Math.hypot(dirU, dirV) || 1;
+    dirU /= len; dirV /= len;
+    const spd = 7.4 * (0.62 + Math.random() * 0.62);
+    state.dustParticles.push({
+      x: c.x + c.ux * ou + c.vx * ov,
+      y: 0.22 + Math.random() * 0.18,
+      z: c.z + c.uz * ou + c.vz * ov,
+      vx: (c.ux * dirU + c.vx * dirV) * spd,
+      vy: 1.75 * (0.45 + Math.random() * 0.85),
+      vz: (c.uz * dirU + c.vz * dirV) * spd,
+      age: 0,
+      life: 0.72 + Math.random() * 0.40,
+      startSize: 1.25 * (0.85 + Math.random() * 0.35),
+      endSize: 3.6 * (0.85 + Math.random() * 0.42),
+      alpha: 0.56 * (0.8 + Math.random() * 0.32),
+      color: color.slice()
+    });
+  }
+  requestTableRedraw();
+}
+
+function spawnRiichiDust(seat) {
+  const [x, , z] = seatRot(seat, [0, 0, CONSOLE_STICK_R]);
+  const [ux, , uz] = seatRot(seat, [1, 0, 0]);
+  const [vx, , vz] = seatRot(seat, [0, 0, 1]);
+  spawnDustBurst(x, CONSOLE_H + 0.08, z, {
+    count: 14,
+    spreadU: STICK_W * 1.05,
+    spreadV: 0.65,
+    ux, uz, vx, vz,
+    minSize: 0.45, maxSize: 1.35,
+    minLife: 0.42, maxLife: 0.60,
+    speed: 3.0, upSpeed: 0.85,
+    alpha: 0.38,
+    color: [0.76, 0.90, 1.0]
+  });
+}
+
+function updateDustParticles(dtSec) {
+  if (!state.dustParticles || state.dustParticles.length === 0) return false;
+  for (let i = state.dustParticles.length - 1; i >= 0; i--) {
+    const p = state.dustParticles[i];
+    p.age += dtSec;
+    if (p.age >= p.life) {
+      state.dustParticles.splice(i, 1);
+      continue;
+    }
+    const drag = Math.exp(-dtSec * 2.3);
+    p.vx *= drag;
+    p.vz *= drag;
+    p.vy *= Math.exp(-dtSec * 2.2);
+    p.x += p.vx * dtSec;
+    p.y += p.vy * dtSec;
+    p.z += p.vz * dtSec;
+  }
+  return state.dustParticles.length > 0;
+}
 
 function buildDiceGeometry(size) {
   const h = size * 0.5;
@@ -653,6 +1195,7 @@ function initWebGL2() {
     in vec3 vWorldPos;
     uniform vec3 uFeltColor;
     uniform int uTableStyle;
+    uniform int uShaftOpen;
     out vec4 fragColor;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     void main() {
@@ -660,6 +1203,13 @@ function initWebGL2() {
       vec2 ap = abs(p);
       // In AMOS REX III mode, clip felt outside the contoured plastic rim
       if (uTableStyle == 1 && max(ap.x, ap.y) > 29.2) discard;
+
+      // During dealing/wall rise, cut 4 crisp rectangular voids straight through the felt under the walls
+      if (uShaftOpen == 1) {
+        float inH = step(abs(ap.y - 17.88), 1.30) * step(ap.x, 16.575);
+        float inV = step(abs(ap.x - 17.88), 1.30) * step(ap.y, 16.575);
+        if (inH > 0.5 || inV > 0.5) discard;
+      }
 
       float grain = (hash(floor(p * 36.0)) - 0.5) * 0.032;
       vec3 feltTone = (uTableStyle == 1) ? vec3(0.045, 0.44, 0.33) : uFeltColor;
@@ -675,7 +1225,13 @@ function initWebGL2() {
         float seamV = step(abs(ap.x - 17.88), 1.28) * step(ap.y, 16.55);
         float borderH = (1.0 - smoothstep(0.0, 0.05, abs(abs(ap.y - 17.88) - 1.24))) * step(ap.x, 16.55);
         float borderV = (1.0 - smoothstep(0.0, 0.05, abs(abs(ap.x - 17.88) - 1.24))) * step(ap.y, 16.55);
-        float hatchEdge = max(borderH, borderV);
+
+        // 2. Center-console outline square (2 tile lengths = 5.20 outward from R=5.70 -> 10.90) & 45° corner diagonals
+        float sqEdge = 1.0 - smoothstep(0.0, 0.05, abs(max(ap.x, ap.y) - 10.90));
+        float diagDist = abs(ap.x - ap.y) * 0.70710678;
+        float diagEdge = (1.0 - smoothstep(0.0, 0.05, diagDist)) * step(5.70, min(ap.x, ap.y)) * step(max(ap.x, ap.y), 10.90);
+
+        float hatchEdge = max(max(borderH, borderV), max(sqEdge, diagEdge));
         col *= (1.0 - 0.16 * hatchEdge - 0.03 * max(seamH, seamV));
 
         // 3. Clean sharp perimeter border where felt meets inner frame bezel
@@ -776,7 +1332,7 @@ function initWebGL2() {
     void main() {
       vUv = aUv;
       vNormal = aNormal;
-      vIsTop = aPos.y > 0.6 ? 1.0 : 0.0;
+      vIsTop = aNormal.y > 0.5 ? 1.0 : 0.0;
       gl_Position = uProj * uView * vec4(aPos, 1.0);
     }
   `;
@@ -804,11 +1360,14 @@ function initWebGL2() {
         }
         fragColor = vec4(c.rgb, 1.0);
       } else {
-        vec3 N = normalize(vNormal);
-        float diff = max(dot(N, normalize(vec3(0.2, 0.9, 0.4))), 0.0);
-        vec3 sideCol = (uTableStyle == 1)
-          ? vec3(0.52, 0.58, 0.56) * (0.65 + diff * 0.55)
-          : vec3(0.04, 0.10, 0.08) * (0.6 + diff * 0.5);
+        // Solid black sides with double outline on left, right, and top edges (no bottom edge)
+        float dx = min(vUv.x, 1.0 - vUv.x);
+        float dyTop = 1.0 - vUv.y;
+        bool isOuter = (dx < 0.010) || (dyTop < 0.11);
+        bool isGold  = (!isOuter) && (dx >= 0.016 && dyTop >= 0.19) && (dx < 0.021 || dyTop < 0.245);
+        vec3 outerCol = (uTableStyle == 1) ? vec3(0.68, 0.74, 0.72) : vec3(0.06, 0.73, 0.51);
+        vec3 goldCol  = vec3(0.96, 0.62, 0.04);
+        vec3 sideCol  = isOuter ? outerCol : (isGold ? goldCol : vec3(0.01, 0.01, 0.015));
         fragColor = vec4(sideCol, 1.0);
       }
     }
@@ -1307,6 +1866,455 @@ function initWebGL2() {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, dIdxBuf);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, dGeom.indices, gl.STATIC_DRAW);
 
+  // SHADER 6: 3D SAPPHIRE-BLUE CRYSTAL RIICHI STICK (GLOWING WHITE CENTER DOT)
+  const stickVS = `#version 300 es
+    layout(location=0) in vec3 aPos;
+    layout(location=1) in vec3 aNormal;
+    layout(location=2) in vec2 aUv;
+    uniform mat4 uProj;
+    uniform mat4 uView;
+    uniform mat4 uModel;
+    out vec3 vWorldPos;
+    out vec3 vNormal;
+    out vec3 vLocalNorm;
+    out vec2 vUv;
+    void main() {
+      vec4 wp = uModel * vec4(aPos, 1.0);
+      vWorldPos = wp.xyz;
+      vNormal = normalize(mat3(uModel) * aNormal);
+      vLocalNorm = aNormal;
+      vUv = aUv;
+      gl_Position = uProj * uView * wp;
+    }
+  `;
+  const stickFS = `#version 300 es
+    precision highp float;
+    in vec3 vWorldPos;
+    in vec3 vNormal;
+    in vec3 vLocalNorm;
+    in vec2 vUv;
+    uniform vec3 uCameraPos;
+    uniform float uTime;
+    out vec4 fragColor;
+    void main() {
+      vec3 N = normalize(vNormal);
+      vec3 L = normalize(vec3(0.28, 0.90, 0.40));
+      vec3 V = normalize(uCameraPos - vWorldPos);
+      vec3 H = normalize(L + V);
+
+      float NdotL = max(dot(N, L), 0.0);
+      float NdotH = max(dot(N, H), 0.0);
+      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+
+      // Faceted sapphire-blue metallic/crystal core
+      float wave = 0.5 + 0.5 * sin(vUv.x * 18.0 - uTime * 0.0028 + vUv.y * 5.0);
+      vec3 deepSapphire = vec3(0.03, 0.20, 0.68);
+      vec3 brightSapphire = vec3(0.14, 0.56, 0.99);
+      vec3 cyanGlint = vec3(0.58, 0.88, 1.0);
+      vec3 albedo = mix(deepSapphire, brightSapphire, 0.35 + 0.45 * NdotL + 0.20 * wave);
+
+      // Subtle bevel edge highlight along stick rim
+      vec2 dEdge = min(vUv, 1.0 - vUv);
+      float edgeGlow = 1.0 - smoothstep(0.0, 0.14, min(dEdge.x * 4.5, dEdge.y));
+      albedo = mix(albedo, cyanGlint, edgeGlow * 0.32);
+
+      vec3 col = albedo * (0.58 + 0.58 * NdotL) + vec3(0.75, 0.92, 1.0) * (pow(NdotH, 92.0) * 0.85 + fresnel * 0.58);
+
+      // Glowing white center dot on the top face (stretched uv ratio for STICK_W / STICK_D)
+      if (vLocalNorm.y > 0.5) {
+        vec2 dp = (vUv - 0.5) * vec2(3.70 / 0.36, 1.0);
+        float dist = length(dp);
+        float coreDot = 1.0 - smoothstep(0.22, 0.32, dist);
+        float halo = (1.0 - smoothstep(0.20, 0.72, dist)) * 0.55;
+        col += vec3(0.75, 0.92, 1.0) * halo;
+        col = mix(col, vec3(1.0, 1.0, 1.0) * 1.18, coreDot);
+      }
+
+      fragColor = vec4(col, 1.0);
+    }
+  `;
+  stickProg = createProgram(gl, stickVS, stickFS);
+
+  const sGeom = buildRiichiStickGeometry(STICK_W, STICK_H, STICK_D);
+  stickIndexCount = sGeom.indices.length;
+  stickVao = gl.createVertexArray();
+  gl.bindVertexArray(stickVao);
+
+  const sPosBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, sPosBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, sGeom.positions, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+  const sNormBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, sNormBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, sGeom.normals, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+
+  const sUvBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, sUvBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, sGeom.uvs, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 0, 0);
+
+  const sIdxBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sIdxBuf);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, sGeom.indices, gl.STATIC_DRAW);
+
+  // SHADER 7: SOFT BILLBOARDED 3D DUST CLOUD PUFFS
+  const dustVS = `#version 300 es
+    layout(location=0) in vec2 aCorner;
+    layout(location=1) in vec4 aPosSize;
+    layout(location=2) in vec4 aColorAlpha;
+    uniform mat4 uProj;
+    uniform mat4 uView;
+    uniform vec3 uCamRight;
+    uniform vec3 uCamUp;
+    out vec2 vUv;
+    out vec4 vColorAlpha;
+    void main() {
+      vUv = aCorner * 0.5 + 0.5;
+      vColorAlpha = aColorAlpha;
+      vec3 wp = aPosSize.xyz + (uCamRight * aCorner.x + uCamUp * aCorner.y) * aPosSize.w;
+      gl_Position = uProj * uView * vec4(wp, 1.0);
+    }
+  `;
+  const dustFS = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    in vec4 vColorAlpha;
+    out vec4 fragColor;
+    void main() {
+      vec2 p = vUv * 2.0 - 1.0;
+      float d = length(p);
+      float lobe = smoothstep(1.0, 0.12, d);
+      float swirl = 0.86 + 0.14 * sin(p.x * 5.0 + p.y * 4.0);
+      float a = lobe * lobe * swirl * vColorAlpha.a;
+      if (a < 0.008) discard;
+      fragColor = vec4(vColorAlpha.rgb, a);
+    }
+  `;
+  dustProg = createProgram(gl, dustVS, dustFS);
+  dustVao = gl.createVertexArray();
+  gl.bindVertexArray(dustVao);
+
+  const dustQuad = new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]);
+  const dustQuadBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, dustQuadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, dustQuad, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  dustInstancePosSizeBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, dustInstancePosSizeBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, dustPosSizeData.byteLength, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+  gl.vertexAttribDivisor(1, 1);
+
+  dustInstanceColorAlphaBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, dustInstanceColorAlphaBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, dustColorAlphaData.byteLength, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 0, 0);
+  gl.vertexAttribDivisor(2, 1);
+
+  // SHADER 8: WALL-ELEVATOR BLACK AIR-DUCT SHAFTS & FLIPPING REAL-FELT HATCH COVERS
+  const shaftVS = `#version 300 es
+    layout(location=0) in vec3 aPos;
+    layout(location=1) in vec2 aMeta; // duct: [u, v] | hatch: [seatIdx, dv]
+    layout(location=2) in float aIsFloor;
+    uniform mat4 uProj;
+    uniform mat4 uView;
+    uniform int uIsHatch;
+    uniform float uHatchFlip;
+    out vec3 vWorldPos;
+    out vec2 vUv;
+    out float vIsFloor;
+    vec3 rotSeat(int s, vec3 p) {
+      if (s == 1) return vec3(p.z, p.y, -p.x);
+      if (s == 2) return vec3(-p.x, p.y, -p.z);
+      if (s == 3) return vec3(-p.z, p.y, p.x);
+      return p;
+    }
+    void main() {
+      if (uIsHatch == 1) {
+        int s = int(floor(aMeta.x + 0.5));
+        float dv = aMeta.y;
+        float theta = (1.0 - uHatchFlip) * 1.54; // ~88 deg hanging inside duct -> 0 deg flat
+        vec3 localP = vec3(aPos.x, dv * sin(theta), aPos.z + dv * cos(theta));
+        vec3 wp = rotSeat(s, localP);
+        vWorldPos = wp;
+        vUv = vec2((aPos.x + 16.575) / 33.15, (dv + 2.60) / 2.60);
+        vIsFloor = 0.0;
+        gl_Position = uProj * uView * vec4(wp, 1.0);
+      } else {
+        vWorldPos = aPos;
+        vUv = aMeta;
+        vIsFloor = aIsFloor;
+        gl_Position = uProj * uView * vec4(aPos, 1.0);
+      }
+    }
+  `;
+  const shaftFS = `#version 300 es
+    precision highp float;
+    precision highp int;
+    in vec3 vWorldPos;
+    in vec2 vUv;
+    in float vIsFloor;
+    uniform vec3 uFeltColor;
+    uniform int uTableStyle;
+    uniform int uIsHatch;
+    uniform float uHatchFlip;
+    out vec4 fragColor;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    void main() {
+      if (uIsHatch == 1) {
+        vec2 p = vWorldPos.xz;
+        float grain = (hash(floor(p * 36.0)) - 0.5) * 0.032;
+        vec3 feltTone = (uTableStyle == 1) ? vec3(0.045, 0.44, 0.33) : uFeltColor;
+        vec3 base = feltTone + vec3(grain);
+        float spotlight = smoothstep(42.0, 3.0, length(p));
+        float flipShade = 0.42 + 0.58 * uHatchFlip; // slightly shadowed inside duct, full brightness when flat
+        vec3 col = base * (0.64 + 0.44 * spotlight) * flipShade;
+        fragColor = vec4(col, 1.0);
+      } else if (vIsFloor > 0.5) {
+        fragColor = vec4(0.020, 0.024, 0.028, 1.0);
+      } else {
+        // Smooth dark gray gradient falling quickly into darkness right below the table
+        float t = clamp(1.0 + vWorldPos.y / 4.2, 0.0, 1.0);
+        float grad = pow(t, 2.2);
+        vec3 floorGray = vec3(0.020, 0.024, 0.028);
+        vec3 lipGray   = vec3(0.28, 0.31, 0.33);
+        vec3 ductCol   = mix(floorGray, lipGray, grad);
+        float rimLine  = 1.0 - smoothstep(0.0, 0.14, abs(vWorldPos.y));
+        float cornerAo = 0.84 + 0.16 * smoothstep(0.0, 0.06, min(vUv.x, 1.0 - vUv.x));
+        ductCol = ductCol * cornerAo + vec3(0.10, 0.12, 0.12) * rimLine;
+        fragColor = vec4(ductCol, 1.0);
+      }
+    }
+  `;
+  shaftProg = createProgram(gl, shaftVS, shaftFS);
+
+  const dShaft = buildWallElevatorShaftGeometry();
+  shaftDuctVertCount = dShaft.vertCount;
+  shaftDuctVao = gl.createVertexArray();
+  gl.bindVertexArray(shaftDuctVao);
+
+  const sdPosBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, sdPosBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, dShaft.positions, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+  const sdUvBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, sdUvBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, dShaft.uvs, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+
+  const sdFloorBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, sdFloorBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, dShaft.isFloor, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
+
+  const hShaft = buildWallHatchGeometry();
+  shaftHatchVertCount = hShaft.vertCount;
+  shaftHatchVao = gl.createVertexArray();
+  gl.bindVertexArray(shaftHatchVao);
+
+  const shPosBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, shPosBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, hShaft.positions, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+  const shMetaBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, shMetaBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, hShaft.meta, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+
+  gl.disableVertexAttribArray(2);
+
+  // SHADER 9: 3D CONSOLE FIGURINE (BREATHING + RANDOM FRIENDLY WAVE)
+  const figurineVS = `#version 300 es
+    layout(location=0) in vec3 aPos;
+    layout(location=1) in vec3 aNormal;
+    layout(location=2) in vec3 aColor;
+    layout(location=3) in float aPartId;
+    uniform mat4 uProj;
+    uniform mat4 uView;
+    uniform vec3 uBasePos;
+    uniform float uBreath;
+    uniform float uWaveRaise;
+    uniform float uWaveSwing;
+    uniform float uStandAmt;
+    uniform float uCheerAmt;
+    uniform float uDanceAmt;
+    uniform float uDancePhase;
+    out vec3 vWorldPos;
+    out vec3 vNormal;
+    out vec3 vColor;
+    out float vLocalY;
+
+    vec3 rotX(vec3 v, float a) {
+      float c = cos(a), s = sin(a);
+      return vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
+    }
+    vec3 rotZ(vec3 v, float a) {
+      float c = cos(a), s = sin(a);
+      return vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z);
+    }
+
+    void main() {
+      vec3 p = aPos;
+      vec3 n = aNormal;
+      float breathLift = uBreath * 0.042;
+      float standLift = uStandAmt * 0.73;
+      // Fist-pump cycle (~0.7s): 0 = arm low/forward, 1 = arm thrust high overhead
+      float pump = 0.5 + 0.5 * sin(uDancePhase * 0.8 - 1.5708);
+      float cheerBounce = pump * 0.06 * uCheerAmt;
+      float danceBounce = abs(sin(uDancePhase)) * 0.11 * uDanceAmt;
+      float danceSway = sin(uDancePhase * 0.5) * 0.10 * uDanceAmt;
+      float sideSwing = sin(uDancePhase);
+      int pid = int(floor(aPartId + 0.5));
+
+      if (pid == 0 || pid == 5 || pid == 6) {
+        // Stand up: straighten knees (shins swing forward in line with thighs), then swing
+        // the whole straight leg down from the hip so feet plant flat on the console
+        float legA = uStandAmt * 1.5708;
+        vec3 hip = vec3(0.0, 0.18, 0.06);
+        if (pid == 6) {
+          vec3 knee = vec3(p.x, 0.16, 0.47);
+          p = knee + rotX(p - knee, -legA);
+          n = rotX(n, -legA);
+        }
+        if (pid == 5 || pid == 6) {
+          p = hip + rotX(p - hip, legA);
+          n = rotX(n, legA);
+        }
+        p.y += standLift + danceBounce * 0.35 + cheerBounce * 0.35;
+        p.x += danceSway * 0.35;
+      } else if (pid == 1) {
+        // Torso gently breathes, rises to stand, and sways/bounces during dance
+        p.x *= 1.0 + uBreath * 0.028;
+        p.z *= 1.0 + uBreath * 0.036;
+        p.y = 0.28 + (p.y - 0.28) * (1.0 + uBreath * 0.045);
+        p.y += standLift + cheerBounce + danceBounce;
+        p.x += danceSway;
+      } else if (pid == 2) {
+        // Head + nose + hat ride torso breath, tilt on wave/cheer, and bob to the dance
+        vec3 neck = vec3(0.0, 0.94, 0.0);
+        float tilt = uWaveSwing * 0.07 * uWaveRaise + sin(uDancePhase * 0.5) * 0.11 * uDanceAmt;
+        p = neck + rotZ(p - neck, tilt);
+        n = rotZ(n, tilt);
+        p.y += breathLift + standLift + cheerBounce + danceBounce;
+        p.x += danceSway;
+      } else if (pid == 3) {
+        // Right arm (viewer's left): idle wave, high one-hand cheer, or side-to-side dance forearm swing
+        vec3 sh = vec3(-0.42, 0.78, 0.0);
+        float waveZ = -(uWaveRaise * 2.35) + uWaveSwing * 0.38 * uWaveRaise;
+        // Full-arm fist pump: whole arm swings from shoulder between ~100deg and ~165deg
+        float cheerZ = -uCheerAmt * (1.75 + 1.15 * pump);
+        float danceZ = -(uDanceAmt * 1.45) + sideSwing * 0.62 * uDanceAmt;
+        float az = waveZ + cheerZ + danceZ;
+        float ax = -0.22 * uWaveRaise - uCheerAmt * (0.15 + 0.50 * (1.0 - pump)) - 0.55 * uDanceAmt;
+        vec3 rel = rotZ(rotX(p - sh, ax), az);
+        n = rotZ(rotX(n, ax), az);
+        p = sh + rel;
+        p.y += breathLift * 0.85 + standLift + cheerBounce + danceBounce;
+        p.x += danceSway;
+      } else if (pid == 4) {
+        // Left arm (viewer's right): rests on idle/cheer, swings side-to-side together with right arm on dance
+        if (uDanceAmt > 0.001) {
+          vec3 sh = vec3(0.42, 0.76, 0.0);
+          float az = (uDanceAmt * 1.45) + sideSwing * 0.62 * uDanceAmt;
+          float ax = -0.55 * uDanceAmt;
+          vec3 rel = rotZ(rotX(p - sh, ax), az);
+          n = rotZ(rotX(n, ax), az);
+          p = sh + rel;
+        }
+        p.y += breathLift * 0.65 + standLift + cheerBounce + danceBounce;
+        p.x += danceSway;
+      }
+
+      vec3 wp = uBasePos + p * 2.0;
+      vWorldPos = wp;
+      vNormal = normalize(n);
+      vColor = aColor;
+      vLocalY = p.y;
+      gl_Position = uProj * uView * vec4(wp, 1.0);
+    }
+  `;
+  const figurineFS = `#version 300 es
+    precision highp float;
+    precision highp int;
+    in vec3 vWorldPos;
+    in vec3 vNormal;
+    in vec3 vColor;
+    in float vLocalY;
+    uniform vec3 uCameraPos;
+    out vec4 fragColor;
+    void main() {
+      vec3 N = normalize(vNormal);
+      vec3 L = normalize(vec3(0.28, 0.88, 0.52));
+      vec3 V = normalize(uCameraPos - vWorldPos);
+      vec3 H = normalize(L + V);
+
+      float NdotL = max(dot(N, L), 0.0);
+      float NdotH = max(dot(N, H), 0.0);
+      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+
+      // Matte vinyl/resin studio lighting
+      vec3 skyAmb = vec3(0.98, 0.98, 0.95);
+      vec3 feltAmb = vec3(0.14, 0.24, 0.19);
+      vec3 ambient = mix(feltAmb, skyAmb, N.y * 0.5 + 0.5) * 0.58;
+      float spec = pow(NdotH, 28.0) * 0.16;
+      float rim = fresnel * 0.20;
+      float baseAo = smoothstep(0.0, 0.22, vLocalY) * 0.22 + 0.78;
+
+      vec3 col = (vColor * (ambient + NdotL * 0.58) + vec3(spec + rim)) * baseAo;
+      fragColor = vec4(col, 1.0);
+    }
+  `;
+  figurineProg = createProgram(gl, figurineVS, figurineFS);
+
+  const figGeom = buildConsoleFigurineGeometry();
+  figurineIndexCount = figGeom.indices.length;
+  figurineVao = gl.createVertexArray();
+  gl.bindVertexArray(figurineVao);
+
+  const fPosBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, fPosBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, figGeom.positions, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+  const fNormBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, fNormBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, figGeom.normals, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+
+  const fColBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, fColBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, figGeom.colors, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 0, 0);
+
+  const fPartBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, fPartBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, figGeom.partIds, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(3);
+  gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 0, 0);
+
+  const fIdxBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, fIdxBuf);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, figGeom.indices, gl.STATIC_DRAW);
+
   gl.bindVertexArray(null);
   setupCanvasInteractions(canvas);
   window.addEventListener('resize', () => {
@@ -1330,7 +2338,7 @@ function getWallStackWorldTransform(sIdx, isTop = true) {
   const stackStep = TILE_W;
   const wallRise = (state.wallRiseProgress !== undefined) ? state.wallRiseProgress : 1.0;
   const wallBreak = (state.wallBreakProgress !== undefined) ? state.wallBreakProgress : 1.0;
-  const wallYOffset = (1.0 - wallRise) * -3.8;
+  const wallYOffset = (1.0 - wallRise) * -8.5;
 
   const stData = tableStacks[sIdx];
   const wallIdx = Math.floor(sIdx / 17); // 0=South, 1=East, 2=North, 3=West
@@ -1484,10 +2492,10 @@ function updateInstancedSceneBuffers() {
   const meldDist = handDist - 2.8;
   const meldGap = 0.65;
 
-  function pushMeldTileForSeat(seat, uCenter, vDist, isRotated, isFacedown, t34, isAka) {
+  function pushMeldTileForSeat(seat, uCenter, vDist, isRotated, isFacedown, t34, isAka, yOffset = 0) {
     const [wx, , wz] = seatRot(seat, [uCenter, 0, vDist]);
     const [Xaxis, Yaxis, Zaxis] = seatBasis(seat, isFacedown ? 'down' : isRotated ? 'side' : 'up');
-    pushInstanceFromBasis(wx, TILE_D * 0.5, wz, Xaxis, Yaxis, Zaxis, isFacedown ? 0 : t34, isFacedown ? false : isAka, 0);
+    pushInstanceFromBasis(wx, TILE_D * 0.5 + yOffset, wz, Xaxis, Yaxis, Zaxis, isFacedown ? 0 : t34, isFacedown ? false : isAka, 0);
   }
 
   for (let s = 0; s < 4; s++) {
@@ -1495,6 +2503,8 @@ function updateInstancedSceneBuffers() {
     const sMelds = state.melds[s] || [];
     for (let mIdx = 0; mIdx < sMelds.length; mIdx++) {
       const m = sMelds[mIdx];
+      const slam = state.meldSlamAnims && state.meldSlamAnims[`${s}_${mIdx}`];
+      const yOffset = slam ? (slam.yOffset || 0) : 0;
       const mW = (m.type === 'ankan')
         ? (m.tiles.length * TILE_W)
         : (1 * TILE_H + (m.tiles.length - 1) * TILE_W);
@@ -1504,7 +2514,7 @@ function updateInstancedSceneBuffers() {
         for (let k = 0; k < m.tiles.length; k++) {
           const mt = m.tiles[k];
           const isFacedown = (k === 0 || k === 3);
-          pushMeldTileForSeat(s, curU + TILE_W * 0.5, meldDist, false, isFacedown, mt.t34, mt.isAka);
+          pushMeldTileForSeat(s, curU + TILE_W * 0.5, meldDist, false, isFacedown, mt.t34, mt.isAka, yOffset);
           curU += TILE_W;
         }
       } else {
@@ -1512,7 +2522,7 @@ function updateInstancedSceneBuffers() {
           const mt = m.tiles[k];
           const rotated = (k === 0);
           const tw = rotated ? TILE_H : TILE_W;
-          pushMeldTileForSeat(s, curU + tw * 0.5, meldDist, rotated, false, mt.t34, mt.isAka);
+          pushMeldTileForSeat(s, curU + tw * 0.5, meldDist, rotated, false, mt.t34, mt.isAka, yOffset);
           curU += tw;
         }
       }
@@ -1545,7 +2555,7 @@ function updateInstancedSceneBuffers() {
   // Parabolic Draw Tween in flight from Wall to Hand (Supported for all 4 players!)
   if (state.drawAnim) {
     const da = state.drawAnim;
-    const showFace = (da.seat === 0) || (state.currentPreset !== 'pro');
+    const showFace = (da.seat === 0) || (state.currentPreset !== 'pro' && (state.yawDeg || 0) >= -5);
     pushInstanceFromBasis(
       da.x, da.y, da.z,
       da.Xaxis, da.Yaxis, da.Zaxis,
@@ -1561,8 +2571,10 @@ function updateInstancedSceneBuffers() {
   // -----------------------------------------------------------------------
   const doraRevealed = (state.doraRevealed !== undefined) ? state.doraRevealed : true;
   const uraProg = (state.uraRevealProgress !== undefined) ? state.uraRevealProgress : 0.0;
+  const wallRiseCheck = (state.wallRiseProgress !== undefined) ? state.wallRiseProgress : 1.0;
 
   for (let sIdx = 0; sIdx < 68; sIdx++) {
+    if (wallRiseCheck <= 0.02) continue;
     const stData = tableStacks[sIdx];
     if (!stData) continue;
 
@@ -1613,7 +2625,7 @@ function updateInstancedSceneBuffers() {
   const oppDist = 24.5;
   for (const s of [2, 3, 1]) {
     const rev = (state.handRevealProgress && state.handRevealProgress[s]) || 0;
-    if (s === 3 && state.currentPreset === 'pro' && rev <= 0.01) continue;
+    if (s === 3 && (state.currentPreset === 'pro' || (state.yawDeg || 0) < -5) && rev <= 0.01) continue;
     const th = rev * (Math.PI * 0.5), c = Math.cos(th), sn = Math.sin(th);
     const y = TILE_H * 0.5 * c + TILE_D * 0.5 * sn, v = oppDist - sn * 0.9;
     // Seat-0 local basis tipping forward by th, rotated into this seat's frame
@@ -1677,31 +2689,37 @@ function getCameraMatrices() {
   const yawRad = (effYawDeg * Math.PI) / 180;
   const baseDist = state.isOrtho ? 52 : (24.5 / Math.tan(fovRad * 0.5));
 
-  let eye, target;
-  if (state.currentPreset === 'pro' || Math.abs(state.yawDeg || 0) > 0.05) {
-    // Real Pro View: Counter-clockwise over-the-shoulder tournament player cam angled closer to the felt
-    const blend = Math.min(1, Math.abs(state.yawDeg || 0) / 28);
-    const targetX = blend * 3.2;
-    const targetZ = 1.8 + blend * 10.6;
-    target = [targetX, 0.2 + blend * 0.2, targetZ];
-    const dist = baseDist * (1.0 - blend * 0.35);
-    const hD = dist * Math.cos(pitchRad);
-    eye = [
-      target[0] + hD * Math.sin(yawRad),
-      target[1] + dist * Math.sin(pitchRad),
-      target[2] + hD * Math.cos(yawRad)
-    ];
-  } else {
-    // Centered Broadcast Views (24°, 36°, Ortho) with safe drag-orbit
-    target = [0, 0.2, state.isOrtho ? 1.8 : 6.2];
-    const horizDist = Math.cos(pitchRad) * baseDist + 3.6;
-    const relZ = horizDist - target[2];
-    eye = [
-      target[0] + relZ * Math.sin(yawRad),
-      Math.sin(pitchRad) * baseDist,
-      target[2] + relZ * Math.cos(yawRad)
-    ];
-  }
+  // Smoothly blend between Centered Broadcast (blend=0) and Pro View (blend=1) with no threshold snap
+  const blend = Math.min(1, Math.abs(state.yawDeg || 0) / 28);
+
+  const bTarget = [0, 0.2, state.isOrtho ? 1.8 : 6.2];
+  const bHorizDist = Math.cos(pitchRad) * baseDist + 3.6;
+  const bRelZ = bHorizDist - bTarget[2];
+  const bEye = [
+    bTarget[0] + bRelZ * Math.sin(yawRad),
+    Math.sin(pitchRad) * baseDist,
+    bTarget[2] + bRelZ * Math.cos(yawRad)
+  ];
+
+  const pTarget = [3.2, 0.4, 12.4];
+  const pDist = baseDist * 0.58;
+  const pHD = pDist * Math.cos(pitchRad);
+  const pEye = [
+    pTarget[0] + pHD * Math.sin(yawRad),
+    pTarget[1] + pDist * Math.sin(pitchRad),
+    pTarget[2] + pHD * Math.cos(yawRad)
+  ];
+
+  const target = [
+    bTarget[0] + (pTarget[0] - bTarget[0]) * blend,
+    bTarget[1] + (pTarget[1] - bTarget[1]) * blend,
+    bTarget[2] + (pTarget[2] - bTarget[2]) * blend
+  ];
+  const eye = [
+    bEye[0] + (pEye[0] - bEye[0]) * blend,
+    bEye[1] + (pEye[1] - bEye[1]) * blend,
+    bEye[2] + (pEye[2] - bEye[2]) * blend
+  ];
 
   // Hard anti-peek geometric clamp: opponent standing hands sit at X=±24.5 (facing outward)
   // and Z=-24.5 (facing -Z). Keeping eye strictly inside X∈[-21.5, 21.5] and Z>=12 guarantees
@@ -1743,13 +2761,17 @@ function renderWebGLScene() {
   const { proj, view, eye } = getCameraMatrices();
 
   const isRex3 = state.tableStyle === 'rex3' ? 1 : 0;
+  const wallRise = (state.wallRiseProgress !== undefined) ? state.wallRiseProgress : 1.0;
+  const hatchFlip = (state.hatchFlipProgress !== undefined) ? state.hatchFlipProgress : 1.0;
+  const shaftOpen = (wallRise < 0.999 || hatchFlip < 0.999) ? 1 : 0;
 
-  // Pass 1: Emerald Green Felt Mat (with AMOS REX III diagonal corner lines & elevator seams when active)
+  // Pass 1: Emerald Green Felt Mat (cuts 4 rectangular voids during dealing/wall rise)
   gl.useProgram(matProg);
   gl.uniformMatrix4fv(gl.getUniformLocation(matProg, 'uProj'), false, proj);
   gl.uniformMatrix4fv(gl.getUniformLocation(matProg, 'uView'), false, view);
   gl.uniform3fv(gl.getUniformLocation(matProg, 'uFeltColor'), state.feltColor);
   gl.uniform1i(gl.getUniformLocation(matProg, 'uTableStyle'), isRex3);
+  gl.uniform1i(gl.getUniformLocation(matProg, 'uShaftOpen'), shaftOpen);
   gl.bindVertexArray(matVao);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
 
@@ -1761,6 +2783,28 @@ function renderWebGLScene() {
     gl.uniform3fv(gl.getUniformLocation(rexRimProg, 'uCameraPos'), eye);
     gl.bindVertexArray(rexRimVao);
     gl.drawElements(gl.TRIANGLES, rexRimIndexCount, gl.UNSIGNED_SHORT, 0);
+  }
+
+  // Pass 1C: Wall-Elevator Black Air Ducts & Flipping Real-Felt Hatches (ONLY during dealing/rise)
+  if (shaftOpen && shaftProg && shaftDuctVao && shaftHatchVao) {
+    gl.useProgram(shaftProg);
+    gl.uniformMatrix4fv(gl.getUniformLocation(shaftProg, 'uProj'), false, proj);
+    gl.uniformMatrix4fv(gl.getUniformLocation(shaftProg, 'uView'), false, view);
+    gl.uniform3fv(gl.getUniformLocation(shaftProg, 'uFeltColor'), state.feltColor);
+    gl.uniform1i(gl.getUniformLocation(shaftProg, 'uTableStyle'), isRex3);
+    gl.uniform1f(gl.getUniformLocation(shaftProg, 'uHatchFlip'), hatchFlip);
+
+    // 4 black textured duct shafts pointing to the floor
+    gl.uniform1i(gl.getUniformLocation(shaftProg, 'uIsHatch'), 0);
+    gl.bindVertexArray(shaftDuctVao);
+    gl.drawArrays(gl.TRIANGLES, 0, shaftDuctVertCount);
+
+    // Real felt hatch covers flipping up flat after the walls rise
+    if (hatchFlip > 0.001) {
+      gl.uniform1i(gl.getUniformLocation(shaftProg, 'uIsHatch'), 1);
+      gl.bindVertexArray(shaftHatchVao);
+      gl.drawArrays(gl.TRIANGLES, 0, shaftHatchVertCount);
+    }
   }
 
   // Pass 2: Raised 3D Central AMOS Console
@@ -1804,14 +2848,112 @@ function renderWebGLScene() {
     }
   }
 
+  // Pass 5: 3D Sapphire-Blue Crystal Riichi Sticks resting on Center Console
+  if (stickProg && stickVao && state.riichiDeclared) {
+    const anyRiichi = state.riichiDeclared.some(Boolean);
+    if (anyRiichi) {
+      gl.useProgram(stickProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(stickProg, 'uProj'), false, proj);
+      gl.uniformMatrix4fv(gl.getUniformLocation(stickProg, 'uView'), false, view);
+      gl.uniform3fv(gl.getUniformLocation(stickProg, 'uCameraPos'), eye);
+      gl.uniform1f(gl.getUniformLocation(stickProg, 'uTime'), performance.now());
+      const modelLoc = gl.getUniformLocation(stickProg, 'uModel');
+      gl.bindVertexArray(stickVao);
+
+      for (let s = 0; s < 4; s++) {
+        if (!state.riichiDeclared[s]) continue;
+        const anim = state.riichiStickAnims && state.riichiStickAnims[s];
+        const yOff = anim ? (anim.yOffset || 0) : 0;
+        const sc = anim && anim.scale !== undefined ? anim.scale : 1.0;
+        const pitch = anim ? (anim.pitchRad || 0) : 0;
+        const roll = anim ? (anim.rollRad || 0) : 0;
+        const [bx, , bz] = seatRot(s, [0, 0, CONSOLE_STICK_R]);
+        const restY = CONSOLE_H + STICK_H * 0.5;
+        const X = seatRot(s, rotateVec3World([sc, 0, 0], pitch, 0, roll));
+        const Y = seatRot(s, rotateVec3World([0, sc, 0], pitch, 0, roll));
+        const Z = seatRot(s, rotateVec3World([0, 0, sc], pitch, 0, roll));
+        const mat = new Float32Array(composeMatrixFromBasis(bx, restY + yOff, bz, X, Y, Z));
+        gl.uniformMatrix4fv(modelLoc, false, mat);
+        gl.drawElements(gl.TRIANGLES, stickIndexCount, gl.UNSIGNED_SHORT, 0);
+      }
+    }
+  }
+
+  // Pass 5B: Seated 3D Console Figurine (front-left corner on Seat 0's side, facing +Z)
+  if (figurineProg && figurineVao) {
+    const fState = evalFigurineState(performance.now());
+    gl.useProgram(figurineProg);
+    gl.uniformMatrix4fv(gl.getUniformLocation(figurineProg, 'uProj'), false, proj);
+    gl.uniformMatrix4fv(gl.getUniformLocation(figurineProg, 'uView'), false, view);
+    gl.uniform3f(gl.getUniformLocation(figurineProg, 'uBasePos'), -4.05, CONSOLE_H, 4.88);
+    gl.uniform3fv(gl.getUniformLocation(figurineProg, 'uCameraPos'), eye);
+    gl.uniform1f(gl.getUniformLocation(figurineProg, 'uBreath'), fState.breath);
+    gl.uniform1f(gl.getUniformLocation(figurineProg, 'uWaveRaise'), fState.waveRaise);
+    gl.uniform1f(gl.getUniformLocation(figurineProg, 'uWaveSwing'), fState.waveSwing);
+    gl.uniform1f(gl.getUniformLocation(figurineProg, 'uStandAmt'), fState.standAmt);
+    gl.uniform1f(gl.getUniformLocation(figurineProg, 'uCheerAmt'), fState.cheerAmt);
+    gl.uniform1f(gl.getUniformLocation(figurineProg, 'uDanceAmt'), fState.danceAmt);
+    gl.uniform1f(gl.getUniformLocation(figurineProg, 'uDancePhase'), fState.dancePhase);
+    gl.bindVertexArray(figurineVao);
+    gl.drawElements(gl.TRIANGLES, figurineIndexCount, gl.UNSIGNED_SHORT, 0);
+  }
+
+  // Pass 6: Soft 3D Dust Cloud Puffs (billboarded alpha quads)
+  if (dustProg && dustVao && state.dustParticles && state.dustParticles.length > 0) {
+    const pCount = Math.min(MAX_DUST, state.dustParticles.length);
+    for (let i = 0; i < pCount; i++) {
+      const p = state.dustParticles[i];
+      const u = Math.min(1, p.age / Math.max(0.01, p.life));
+      const easeOut = 1 - Math.pow(1 - u, 2.2);
+      const size = p.startSize + (p.endSize - p.startSize) * easeOut;
+      const fade = Math.sin(Math.min(1, u * 4.5) * Math.PI * 0.5) * Math.pow(1 - u, 1.55);
+      dustPosSizeData[i * 4 + 0] = p.x;
+      dustPosSizeData[i * 4 + 1] = p.y;
+      dustPosSizeData[i * 4 + 2] = p.z;
+      dustPosSizeData[i * 4 + 3] = size;
+      dustColorAlphaData[i * 4 + 0] = p.color[0];
+      dustColorAlphaData[i * 4 + 1] = p.color[1];
+      dustColorAlphaData[i * 4 + 2] = p.color[2];
+      dustColorAlphaData[i * 4 + 3] = p.alpha * fade;
+    }
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+
+    gl.useProgram(dustProg);
+    gl.uniformMatrix4fv(gl.getUniformLocation(dustProg, 'uProj'), false, proj);
+    gl.uniformMatrix4fv(gl.getUniformLocation(dustProg, 'uView'), false, view);
+    gl.uniform3f(gl.getUniformLocation(dustProg, 'uCamRight'), view[0], view[4], view[8]);
+    gl.uniform3f(gl.getUniformLocation(dustProg, 'uCamUp'), view[1], view[5], view[9]);
+
+    gl.bindVertexArray(dustVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, dustInstancePosSizeBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, dustPosSizeData.subarray(0, pCount * 4));
+    gl.bindBuffer(gl.ARRAY_BUFFER, dustInstanceColorAlphaBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, dustColorAlphaData.subarray(0, pCount * 4));
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, pCount);
+
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
   gl.bindVertexArray(null);
 }
 
 function animate(now) {
   requestAnimationFrame(animate);
+  const dt = lastAnimNow ? Math.min(0.05, Math.max(0.001, (now - lastAnimNow) * 0.001)) : 0.016;
+  lastAnimNow = now;
   const activeTweens = tweenGroup.update(now);
-  if (activeTweens || needsRender) {
+  const hasDust = updateDustParticles(dt);
+  const isWaving = figurineAnim.waveStart >= 0 && (now - figurineAnim.waveStart) < figurineAnim.waveDuration;
+  const isMascotActing = figurineAnim.mode !== 'idle';
+  const waveDue = figurineAnim.nextWaveAt > 0 && now >= figurineAnim.nextWaveAt;
+  const idleTick = !document.hidden && (now - lastIdleRedraw >= 33);
+  if (activeTweens || hasDust || needsRender || isWaving || isMascotActing || waveDue || idleTick) {
     renderWebGLScene();
+    lastIdleRedraw = now;
     needsRender = false;
   }
 }
@@ -1872,7 +3014,7 @@ function setupCanvasInteractions(canvas) {
         return;
       }
     }
-    if (state.roundOver) {
+    if (state.roundOver || state.callEffectLock) {
       if (state.hoveredHandIdx >= 0) {
         state.hoveredHandIdx = -1;
         state.hoverLiftProgress.fill(0);
@@ -1935,6 +3077,7 @@ function setupCanvasInteractions(canvas) {
       dragMoved = false;
       return;
     }
+    if (state.callEffectLock) return;
     const hitIdx = raycastHandTile(e, canvas);
     if (hitIdx >= 0 && state.currentTurn === 0 && !state.roundOver) {
       // If already in Riichi, hand is locked and automatic tsumogiri runs!
@@ -1943,6 +3086,8 @@ function setupCanvasInteractions(canvas) {
         return;
       }
       onPlayerDiscard(hitIdx);
+    } else if (hitIdx < 0 && raycastFigurine(e, canvas)) {
+      triggerFigurineRandomMove();
     }
   });
 }
@@ -1984,6 +3129,18 @@ function raycastHandTile(e, canvas) {
     }
   }
   return bestIdx;
+}
+
+function raycastFigurine(e, canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const { proj, view, mobileFit = 1.0 } = getCameraMatrices();
+  const p = projectPointToScreen(-4.05, CONSOLE_H + 1.5, 4.88, proj, view, rect.width, rect.height);
+  if (!p) return false;
+  const dx = Math.abs(mx - p.x);
+  const dy = Math.abs(my - p.y);
+  return dx < 46 * mobileFit && dy < 64 * mobileFit;
 }
 
 function hideRiichiWaitPopup() {
@@ -2045,7 +3202,7 @@ function updateHoverHud(idx) {
           const hanTag = tsumoEval.han >= 13 ? '役満' : `${tsumoEval.han}翻`;
 
           return `
-            <div class="flex flex-col items-center gap-0.5 bg-black/60 border border-amber-400/40 rounded-xl px-1.5 py-1 shadow shrink-0 min-w-[66px]">
+            <div class="flex flex-col items-center gap-0.5 bg-black/60 border border-amber-400/40 rounded-[2px] px-1.5 py-1 shadow shrink-0 min-w-[66px]">
               <div class="flex items-center gap-1">
                 ${renderPhotoTile2D({ t34: w.t34, isAka: false, ...w.meta }, 'sm')}
               </div>
@@ -2063,10 +3220,10 @@ function updateHoverHud(idx) {
         popup.innerHTML = `
           <div class="inline-flex flex-col items-end gap-1.5">
             <div class="flex flex-wrap items-center justify-end gap-1.5 border-b border-white/10 pb-1 w-full">
-              <span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-extrabold uppercase leading-none">立直 Wait</span>
+              <span class="px-1.5 py-0.5 rounded-[2px] bg-rose-600 text-white text-[9px] font-extrabold uppercase leading-none">立直 Wait</span>
               <span class="text-[11px] font-bold text-white whitespace-nowrap">Cut <strong class="text-amber-300">${tile.kanji}</strong></span>
               <span class="text-[10px] font-mono font-bold text-emerald-400 whitespace-nowrap">(${totalLiveLeft} left)</span>
-              ${isFuriten ? '<span class="px-1 py-0.5 rounded bg-rose-950 border border-rose-500 text-rose-300 text-[9px] font-bold leading-none">⚠️ 振聴</span>' : ''}
+              ${isFuriten ? '<span class="px-1 py-0.5 rounded-[2px] bg-rose-950 border border-rose-500 text-rose-300 text-[9px] font-bold leading-none">⚠️ 振聴</span>' : ''}
             </div>
             <div class="flex flex-wrap items-center justify-end gap-1.5">
               ${tilesHtml}
@@ -2077,7 +3234,7 @@ function updateHoverHud(idx) {
       } else {
         popup.innerHTML = `
           <div class="flex items-center gap-2 text-xs text-rose-300 font-semibold">
-            <span class="px-1.5 py-0.5 rounded bg-rose-900 text-rose-200 text-[10px] font-bold">⚠️ Invalid Cut</span>
+            <span class="px-1.5 py-0.5 rounded-[2px] bg-rose-900 text-rose-200 text-[10px] font-bold">⚠️ Invalid Cut</span>
             <span>Discarding <strong>${tile.kanji} (${tile.code})</strong> breaks Tenpai — choose a highlighted tile!</span>
           </div>
         `;

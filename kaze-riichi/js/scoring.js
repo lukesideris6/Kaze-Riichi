@@ -55,6 +55,17 @@ function isPureTerm34(t34) {
   return n === 0 || n === 8;
 }
 
+function isKokushiHand(counts) {
+  const terminalsHonors = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+  let unique = 0;
+  let hasPair = false;
+  for (const th of terminalsHonors) {
+    if (counts[th] >= 1) unique++;
+    if (counts[th] >= 2) hasPair = true;
+  }
+  return unique === 13 && hasPair;
+}
+
 function evaluateWinningHand(allTiles, isTsumo, isRiichi, winTile, roundWind34 = 27, seatWind34 = 27, winnerSeat = 0, extraCtx = {}) {
   const counts = tilesToCounts(allTiles);
   const seatMelds = state.melds[winnerSeat] || [];
@@ -168,13 +179,16 @@ function evaluateWinningHand(allTiles, isTsumo, isRiichi, winTile, roundWind34 =
   if (yakumanList.length > 0) {
     const totalHan = yakumanList.length * 13;
     const pts = calculatePoints(13, 30, isDealer, isTsumo);
+    const ymMult = yakumanList.length;
     return {
       hasWin: true,
       hasRealYaku: true,
       han: totalHan,
       fu: 30,
-      tier: yakumanList.length > 1 ? `DOUBLE YAKUMAN (${yakumanList.length}x 役満)` : 'YAKUMAN (役満)',
-      totalPoints: pts.total * yakumanList.length,
+      tier: ymMult > 1 ? `DOUBLE YAKUMAN (${ymMult}x 役満)` : 'YAKUMAN (役満)',
+      totalPoints: pts.total * ymMult,
+      tsumoDealerPay: pts.tsumoDealerPay * ymMult,
+      tsumoNonDealerPay: pts.tsumoNonDealerPay * ymMult,
       yakuList: yakumanList,
       fuBreakdown: yakumanList.map(y => `${y.name} (役満)`)
     };
@@ -278,6 +292,8 @@ function evaluateWinningHand(allTiles, isTsumo, isRiichi, winTile, roundWind34 =
       fu: 25,
       tier: getTierName(han, 25),
       totalPoints: pts.total,
+      tsumoDealerPay: pts.tsumoDealerPay,
+      tsumoNonDealerPay: pts.tsumoNonDealerPay,
       yakuList: yaku,
       fuBreakdown: ['七対子固定 25 符 (Chiitoitsu Fixed 25 Fu)']
     };
@@ -489,6 +505,8 @@ function evaluateWinningHand(allTiles, isTsumo, isRiichi, winTile, roundWind34 =
     fu: finalFu,
     tier: getTierName(han, finalFu),
     totalPoints: pts.total,
+    tsumoDealerPay: pts.tsumoDealerPay,
+    tsumoNonDealerPay: pts.tsumoNonDealerPay,
     yakuList: yaku,
     fuBreakdown: fuList
   };
@@ -503,9 +521,69 @@ function calculatePoints(han, fu, isDealer, isTsumo) {
   else if (han >= 6) { base = 3000; tier = '跳満 HANEMAN'; }
   else if (han >= 5 || base >= 2000) { base = 2000; tier = '満貫 MANGAN'; }
 
-  const mult = isDealer ? 6 : 4;
-  const total = Math.ceil((base * mult) / 100) * 100;
-  return { total, base, tier };
+  const tsumoDealerPay = Math.ceil((base * 2) / 100) * 100;
+  const tsumoNonDealerPay = Math.ceil((base * 1) / 100) * 100;
+  const total = isTsumo
+    ? (isDealer ? tsumoDealerPay * 3 : tsumoDealerPay + tsumoNonDealerPay * 2)
+    : Math.ceil((base * (isDealer ? 6 : 4)) / 100) * 100;
+  return { total, base, tier, tsumoDealerPay, tsumoNonDealerPay };
+}
+
+// Official Riichi closed-Kan (暗槓) validator: allowed only if drawn tile completes the quad
+// and the Kan does NOT change winning waits or break any sequence/pair decomposition.
+function canRiichiAnkan(handTiles, openCount, t34) {
+  if (!handTiles || handTiles.length % 3 !== 2) return false;
+  if ((state.kanCount || 0) >= 4 || (state.wallRemainingCount || 0) <= 0) return false;
+  const drawn = handTiles[handTiles.length - 1];
+  if (!drawn || drawn.t34 !== t34) return false;
+  if (handTiles.filter(t => t.t34 === t34).length !== 4) return false;
+
+  const counts13 = tilesToCounts(handTiles.slice(0, -1));
+  const waitsBefore = [];
+  for (let w = 0; w < 34; w++) {
+    if (counts13[w] >= 4) continue;
+    counts13[w]++;
+    if (calcShanten(counts13, openCount) === -1) waitsBefore.push(w);
+    counts13[w]--;
+  }
+  if (waitsBefore.length === 0) return false;
+
+  for (const w of waitsBefore) {
+    const countsWithW = counts13.slice();
+    countsWithW[w]++;
+    const decomps = decomposeStandardSets(countsWithW, 4 - openCount);
+    if (decomps.length === 0) return false;
+    for (const d of decomps) {
+      if (d.pair === t34) return false;
+      for (const s of d.sets) {
+        if (s.type === 'shuntsu' && s.t34 <= t34 && t34 <= s.t34 + 2) return false;
+      }
+    }
+  }
+
+  const countsAfter = counts13.slice();
+  countsAfter[t34] = 0;
+  const waitsAfter = [];
+  for (let w = 0; w < 34; w++) {
+    if (countsAfter[w] >= 4) continue;
+    countsAfter[w]++;
+    if (calcShanten(countsAfter, openCount + 1) === -1) waitsAfter.push(w);
+    countsAfter[w]--;
+  }
+  return waitsAfter.length === waitsBefore.length && waitsAfter.every((w, i) => w === waitsBefore[i]);
+}
+
+// Official Kuikae (喰い替え / swap-calling) forbidden discard tile types right after Pon/Chii
+function getKuikaeForbiddenT34s(type, calledT34, extraT34s = []) {
+  const forbid = [calledT34];
+  if (type === 'chii' && calledT34 < 27 && extraT34s.length === 2) {
+    const [lo, hi] = [Math.min(extraT34s[0], extraT34s[1]), Math.max(extraT34s[0], extraT34s[1])];
+    if (hi === lo + 1) {
+      if (calledT34 === lo - 1 && (hi % 9) < 8) forbid.push(hi + 1);
+      if (calledT34 === hi + 1 && (lo % 9) > 0) forbid.push(lo - 1);
+    }
+  }
+  return forbid;
 }
 
 function getTierName(han, fu) {

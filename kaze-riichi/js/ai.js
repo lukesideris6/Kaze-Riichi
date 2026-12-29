@@ -224,7 +224,7 @@ function computeBotStance(seat) {
   if (isComeback) {
     pushBias += 0.28;
     riichiBias += 0.25;
-    callBias += (seat === 2 ? -0.10 : 0.10);
+    callBias += (p.jankiRyu ? -0.10 : 0.10);
     safetyWeight *= 0.78;
   } else if (isProtectingLead) {
     pushBias -= 0.24;
@@ -255,18 +255,18 @@ function computeBotStance(seat) {
     mode = 'RIICHI_ATTACK';
     badgeLabel = '🔥 立直 RIICHI';
     badgeCls = 'bg-rose-500/25 text-rose-200 border-rose-400/60';
-    liveDesc = seat === 1
+    liveDesc = p.kuitanOpen
       ? 'Locked in Riichi — pressing tempo advantage to close the hand.'
-      : seat === 2
+      : p.jankiRyu
       ? 'Full Menzen Riichi — hunting Ippatsu & Ura-Dora maximum value.'
-      : 'Committed Riichi — Jounouchi rarely reaches without a clean wait or point need.';
+      : `Committed Riichi — ${p.name} rarely reaches without a clean wait or point need.`;
   } else if (highThreat && posture === 'folding') {
     mode = 'BETAORI_FOLD';
     badgeLabel = '🧱 Betaori Fold';
     badgeCls = 'bg-slate-700/70 text-slate-200 border-slate-400/50';
-    liveDesc = seat === 3
+    liveDesc = p.shiboriWeight > 0
       ? 'Shedding Genbutsu, dead honors & Kabe walls against active table threat.'
-      : seat === 1
+      : p.kuitanOpen
       ? 'Outpaced in tempo — retreating cleanly via Suji & safe discards.'
       : 'Forced onto the back foot — pitching safe tiles to dodge a direct hit.';
   } else if (anyRiichiThreat && posture === 'pushing') {
@@ -276,13 +276,13 @@ function computeBotStance(seat) {
     liveDesc = 'Cutting live tiles straight into Riichi — contesting the pot head-on.';
   } else if ((state.melds[seat] || []).length > 0) {
     mode = 'OPEN_RUSH';
-    if (seat === 1) {
+    if (p.kuitanOpen) {
       badgeLabel = '⚡ Open Tempo';
       liveDesc = 'Active open melds — racing fast Kuitan / Yakuhai to rotate the deal.';
-    } else if (seat === 2) {
+    } else if (p.jankiRyu) {
       badgeLabel = '🔥 Heavy Open';
       badgeCls = 'bg-rose-500/25 text-rose-200 border-rose-400/50';
-      liveDesc = 'Rare open hand from Mutou — watch for stacked Dora, Toitoi, or a single-suit flush.';
+      liveDesc = `Rare open hand from ${p.name} — watch for stacked Dora, Toitoi, or a single-suit flush.`;
     } else {
       badgeLabel = '🎯 Selective Call';
       liveDesc = 'Calculated open meld — advancing cleanly while keeping defensive exits.';
@@ -291,20 +291,20 @@ function computeBotStance(seat) {
     mode = 'COMEBACK_HUNT';
     badgeLabel = '🔥 Comeback Hunt';
     badgeCls = 'bg-amber-500/25 text-amber-200 border-amber-400/50';
-    liveDesc = seat === 3
+    liveDesc = p.shiboriWeight > 0
       ? `Down in ${rankInfo.isSouth ? 'South round' : 'points'} — loosening defensive shell to hunt Dora & Riichi swings.`
-      : seat === 1
+      : p.kuitanOpen
       ? 'Trailing in standings — passing cheap cuts to build real comeback value.'
       : 'Chasing a major swing — hunting multi-han closed hands and Dora.';
   } else if (rankInfo.isDealer) {
     mode = 'OYA_PRESS';
     badgeLabel = state.honbaCount > 0 ? `👑 Oya ${state.honbaCount}本場` : '👑 Dealer Press';
     badgeCls = 'bg-amber-500/25 text-amber-200 border-amber-400/50';
-    liveDesc = seat === 2
-      ? 'Dealer (親) seat — pushing aggressive closed speed for 1.5× Oya payouts.'
-      : seat === 1
-      ? 'Dealer (親) seat — pressing call & efficiency tempo to extend Renchan.'
-      : 'Dealer (親) seat — balancing Oya scoring pressure with disciplined exits.';
+    liveDesc = p.jankiRyu
+      ? 'Janki-ryū Dojo • Dealer (親) seat — pushing aggressive closed speed for 1.5× Oya payouts.'
+      : p.kuitanOpen
+      ? 'Mercer St. League • Dealer (親) seat — pressing call & efficiency tempo to extend Renchan.'
+      : 'Doyers St. Club • Dealer (親) seat — balancing Oya scoring pressure with disciplined exits.';
   } else if (isProtectingLead) {
     mode = 'LEAD_CONTROL';
     badgeLabel = '🛡️ Guarding 1st';
@@ -314,9 +314,9 @@ function computeBotStance(seat) {
     mode = 'LATE_WALL_TIGHT';
     badgeLabel = '⏳ Late Wall';
     badgeCls = 'bg-zinc-700/70 text-zinc-200 border-zinc-400/40';
-    liveDesc = seat === 3
+    liveDesc = p.shiboriWeight > 0
       ? 'Final row of the river — guarding against late deal-ins while eyeing silent Tenpai.'
-      : seat === 1
+      : p.kuitanOpen
       ? 'Late wall — weighing safe exits against Keishiki Tenpai Bappu.'
       : 'Few draws remaining — bracing for late-round pushes.';
   }
@@ -337,21 +337,22 @@ function computeBotStance(seat) {
 }
 
 function getBotOpeningLine(seat) {
+  const p = BOT_PERSONAS[seat];
   const st = computeBotStance(seat);
   if (st.mode === 'OYA_PRESS') {
-    return seat === 2 ? '"East seat is mine. Let’s build a big Oya hand."'
-      : seat === 1 ? '"Dealer turn — keeping the pace brisk."'
+    return p.jankiRyu ? '"East seat is mine. Let’s build a big Oya hand."'
+      : p.kuitanOpen ? '"Dealer turn — keeping the pace brisk."'
       : '"On the button. Steady hands, no reckless gifts."';
   }
   if (st.mode === 'COMEBACK_HUNT') {
-    return seat === 3 ? '"Behind on the ledger. Time to press a bit harder."'
-      : seat === 2 ? '"Down in points — only big hands matter now."'
+    return p.shiboriWeight > 0 ? '"Behind on the ledger. Time to press a bit harder."'
+      : p.jankiRyu ? '"Down in points — only big hands matter now."'
       : '"Need value here, not a 1,000-point throwaway."';
   }
   if (st.mode === 'LEAD_CONTROL') {
     return '"Sitting in first. Just need clean, controlled rounds."';
   }
-  return BOT_PERSONAS[seat].openingLine;
+  return p.openingLine;
 }
 
 function botHasOpenYakuPotential(seat, handAfterCall, meldsAfterCall) {
@@ -486,12 +487,12 @@ function evaluateOpenCallEligibility(seat, tempHand, testMelds, curShanten, afte
 
   // Reaction against active Riichi or major threat
   if (maxThreat >= 0.85) {
-    if (seat === 3) return false; // Jounouchi never opens against Riichi
+    if (p.shiboriWeight > 0) return false; // Defensive persona never opens against Riichi
     const bestAfterOuts = afterOpt.outs || 0;
     const margin = computePushMargin(seat, afterShanten, bestAfterOuts, totalDora, maxThreat, stance);
-    if (seat === 1) {
+    if (p.kuitanOpen) {
       if (afterShanten > 0 || margin < 0) return false;
-    } else if (seat === 2) {
+    } else if (p.jankiRyu) {
       if (afterShanten > 1 || (totalDora < 3 && !hasFlushShape)) return false;
     }
   }
@@ -509,21 +510,21 @@ function evaluateOpenCallEligibility(seat, tempHand, testMelds, curShanten, afte
 
   if (!botHasOpenYakuPotential(seat, tempHand, testMelds)) return false;
 
-  if (seat === 2) {
-    // Mutou refuses cheap 1-han calls; opens only for 2+ Dora, flush/toitoi, or Oya South Renchan Tenpai
+  if (p.jankiRyu) {
+    // Janki-ryū refuses cheap 1-han calls; opens only for 2+ Dora, flush/toitoi, or Oya South Renchan Tenpai
     if (afterShanten >= curShanten && !isYakuhaiCall) return false;
     if (totalDora >= p.minOpenDora || hasFlushShape || hasToitoiShape) return afterShanten <= 1 || isYakuhaiCall;
     if (rankInfo.isDealer && rankInfo.isSouth && afterShanten === 0) return true;
     return false;
   }
 
-  if (seat === 1) {
-    // Takahashi calls fast Kuitan & Yakuhai cleanly up to 2-shanten
+  if (p.kuitanOpen) {
+    // Tempo persona calls fast Kuitan & Yakuhai cleanly up to 2-shanten
     if (curShanten > p.maxOpenShanten && !isYakuhaiCall) return false;
     return afterShanten < curShanten || (isYakuhaiCall && afterShanten <= curShanten && curShanten <= 2);
   }
 
-  // Jounouchi (Seat 3): strict — Yakuhai Pon (reaching <=1 shanten) or direct Tenpai call when calm
+  // Defensive persona: strict — Yakuhai Pon (reaching <=1 shanten) or direct Tenpai call when calm
   if (isYakuhaiCall && afterShanten <= 1 && maxThreat < 0.65) return true;
   return afterShanten === 0 && afterShanten < curShanten && maxThreat < 0.55;
 }
@@ -557,35 +558,53 @@ function tryBotPonOrKan(discardedTile, fromSeat) {
     const stance = computeBotStance(s);
 
     if (evaluateOpenCallEligibility(s, tempHandPon, testMeldsPon, curShanten, topOpt, isYakuhaiTile, threats, stance)) {
-      // Daiminkan: Mutou only, never when opponent has Riichi
-      if (sameTiles.length === 3 && state.kanCount < 4 && botHand.length >= 4 && curShanten <= 1 && s === 2 && !anyOpponentRiichi) {
+      const p = BOT_PERSONAS[s];
+      // Daiminkan: Janki-ryū persona only, never when opponent has Riichi
+      if (sameTiles.length === 3 && state.kanCount < 4 && botHand.length >= 4 && curShanten <= 1 && p.jankiRyu && !anyOpponentRiichi) {
         state.discards[fromSeat].pop();
+        if (state.discardWasCalled) state.discardWasCalled[fromSeat] = true;
         const k1 = extractTileFromHand(botHand, discardedTile.t34);
         const k2 = extractTileFromHand(botHand, discardedTile.t34);
         const k3 = extractTileFromHand(botHand, discardedTile.t34);
         state.melds[s].push({ type: 'daiminkan', fromSeat, tiles: [discardedTile, k1, k2, k3] });
+        const meldIdx = state.melds[s].length - 1;
+        if (typeof checkAndRecordPao === 'function') checkAndRecordPao(s, fromSeat);
         state.ippatsuEligible = [false, false, false, false];
-        audioEngine.play('clack', 0.85);
         setBotSpeech(s, `"カン! Calling Kan on ${discardedTile.kanji}. Let’s flip another Dora."`);
-        finishBotKan(s);
+        playSmallCallFx(s, 'daiminkan', discardedTile, meldIdx, {
+          onComplete: () => {
+            if (state.roundOver) return;
+            finishBotKan(s);
+          }
+        });
         return true;
       }
 
+      const ponForbid = getKuikaeForbiddenT34s('pon', discardedTile.t34);
+      if (!botHand.some(t => !ponForbid.includes(t.t34))) continue;
       state.discards[fromSeat].pop();
+      if (state.discardWasCalled) state.discardWasCalled[fromSeat] = true;
       const p1 = extractTileFromHand(botHand, discardedTile.t34);
       const p2 = extractTileFromHand(botHand, discardedTile.t34);
       state.melds[s].push({ type: 'pon', fromSeat, tiles: [discardedTile, p1, p2] });
+      const meldIdx = state.melds[s].length - 1;
+      if (typeof checkAndRecordPao === 'function') checkAndRecordPao(s, fromSeat);
+      state.kuikaeForbidden[s] = ponForbid;
       state.ippatsuEligible = [false, false, false, false];
-      audioEngine.play('clack', 0.78);
       setBotSpeech(s,
-        s === 1 ? `"ポン — picking up ${discardedTile.kanji} for tempo."`
-        : s === 2 ? `"ポン on ${discardedTile.kanji}. Mind the open hand."`
+        p.kuitanOpen ? `"ポン — picking up ${discardedTile.kanji} for tempo."`
+        : p.jankiRyu ? `"ポン on ${discardedTile.kanji}. Mind the open hand."`
         : `"ポン on ${discardedTile.kanji}. Keeping things tidy."`
       );
       state.currentTurn = s;
-      syncDomHud();
-      requestTableRedraw();
-      scheduleBotTimer(runBotTurn, BOT_POST_CALL_DELAY_MS);
+      playSmallCallFx(s, 'pon', discardedTile, meldIdx, {
+        onComplete: () => {
+          if (state.roundOver) return;
+          syncDomHud();
+          requestTableRedraw();
+          scheduleBotTimer(runBotTurn, 160);
+        }
+      });
       return true;
     }
   }
@@ -613,6 +632,8 @@ function tryBotChii(seat, discardedTile, fromSeat) {
     const tempHand = botHand.slice();
     const cA = extractTileFromHand(tempHand, opt.tA);
     const cB = extractTileFromHand(tempHand, opt.tB);
+    const chiiForbid = getKuikaeForbiddenT34s('chii', discardedTile.t34, [opt.tA, opt.tB]);
+    if (!tempHand.some(t => !chiiForbid.includes(t.t34))) continue;
     const testMelds = [...state.melds[seat], { type: 'chii', fromSeat, tiles: [discardedTile, cA, cB] }];
 
     const chiiAnalysis = analyzeBotUkeire(seat, tempHand, openCount + 1);
@@ -630,43 +651,82 @@ function tryBotChii(seat, discardedTile, fromSeat) {
   if (!bestChoice || bestShanten >= curShanten) return false;
 
   state.discards[fromSeat].pop();
+  if (state.discardWasCalled) state.discardWasCalled[fromSeat] = true;
   const tileA = extractTileFromHand(botHand, bestChoice.tA);
   const tileB = extractTileFromHand(botHand, bestChoice.tB);
   state.melds[seat].push({ type: 'chii', fromSeat, tiles: [discardedTile, tileA, tileB] });
+  const meldIdx = state.melds[seat].length - 1;
+  state.kuikaeForbidden[seat] = getKuikaeForbiddenT34s('chii', discardedTile.t34, [bestChoice.tA, bestChoice.tB]);
   state.ippatsuEligible = [false, false, false, false];
-  audioEngine.play('clack', 0.78);
+  const p = BOT_PERSONAS[seat];
   setBotSpeech(seat,
-    seat === 1 ? `"チー — taking ${discardedTile.kanji} to keep the hand moving."`
-    : seat === 2 ? `"チー on ${discardedTile.kanji}. Pushing value forward."`
+    p.kuitanOpen ? `"チー — taking ${discardedTile.kanji} to keep the hand moving."`
+    : p.jankiRyu ? `"チー on ${discardedTile.kanji}. Pushing value forward."`
     : `"チー on ${discardedTile.kanji}."`
   );
   state.currentTurn = seat;
-  syncDomHud();
-  requestTableRedraw();
-  scheduleBotTimer(runBotTurn, BOT_POST_CALL_DELAY_MS);
+  playSmallCallFx(seat, 'chii', discardedTile, meldIdx, {
+    onComplete: () => {
+      if (state.roundOver) return;
+      syncDomHud();
+      requestTableRedraw();
+      scheduleBotTimer(runBotTurn, 160);
+    }
+  });
   return true;
 }
 
 function resolvePostDiscard(discardedTile, fromSeat) {
   if (state.roundOver) return;
 
-  // 1. Check RON priority in turn order from discarder
+  // 1. Check RON candidates in counter-clockwise turn order from discarder
+  const ronCandidates = [];
   for (let step = 1; step <= 3; step++) {
     const s = (fromSeat + step) % 4;
     if (canSeatWin(s, discardedTile, false, false)) {
-      if (s === 0) {
+      ronCandidates.push(s);
+    }
+  }
+  if (ronCandidates.length > 0) {
+    if (!state.multiRonMode) {
+      // Atamahane (頭ハネ): strictly the single winner closest to discarder
+      const winner = ronCandidates[0];
+      if (winner === 0) {
         if (checkPlayerInterruptOnDiscard(discardedTile, fromSeat)) return;
       } else {
-        if (fromSeat !== 0 && canSeatWin(0, discardedTile, false, false)) {
-          if (checkPlayerInterruptOnDiscard(discardedTile, fromSeat)) return;
-        }
-        const wasDamaten = !state.riichiDeclared[s] && (state.melds[s] || []).length === 0;
-        setBotSpeech(s,
-          wasDamaten && s === 3 ? `"ロン! ${discardedTile.kanji}. No need to announce Tenpai when the trap is set."`
+        const wasDamaten = !state.riichiDeclared[winner] && (state.melds[winner] || []).length === 0;
+        const wp = BOT_PERSONAS[winner];
+        setBotSpeech(winner,
+          wasDamaten && wp && wp.shiboriWeight > 0 ? `"ロン! ${discardedTile.kanji}. No need to announce Tenpai when the trap is set."`
           : `"ロン! RON on ${discardedTile.kanji}!"`
         );
-        state.hands[s].push(discardedTile);
-        claimWin(s, false, fromSeat);
+        state.hands[winner].push(discardedTile);
+        claimWin(winner, false, fromSeat);
+        return;
+      }
+    } else {
+      // Multiple Ron mode (Double / Triple Ron enabled)
+      const playerCanRon = ronCandidates.includes(0);
+      const multiRonBots = ronCandidates.filter(s => s !== 0);
+      if (playerCanRon) {
+        if (checkPlayerInterruptOnDiscard(discardedTile, fromSeat, multiRonBots)) return;
+      } else if (multiRonBots.length === 1) {
+        const winner = multiRonBots[0];
+        const wasDamaten = !state.riichiDeclared[winner] && (state.melds[winner] || []).length === 0;
+        const wp = BOT_PERSONAS[winner];
+        setBotSpeech(winner,
+          wasDamaten && wp && wp.shiboriWeight > 0 ? `"ロン! ${discardedTile.kanji}. No need to announce Tenpai when the trap is set."`
+          : `"ロン! RON on ${discardedTile.kanji}!"`
+        );
+        state.hands[winner].push(discardedTile);
+        claimWin(winner, false, fromSeat);
+        return;
+      } else {
+        for (const ws of multiRonBots) {
+          setBotSpeech(ws, `"ロン! ${multiRonBots.length === 3 ? 'トリプルロン' : 'ダブルロン'} on ${discardedTile.kanji}!"`);
+          state.hands[ws].push(discardedTile);
+        }
+        claimMultiRon(multiRonBots, fromSeat, discardedTile);
         return;
       }
     }
@@ -707,6 +767,29 @@ function resolvePostDiscard(discardedTile, fromSeat) {
     }
   }
 
+  // Passed Ron check -> check Abortive Draws (四槓散了, 四家立直, 四風連打) before calls/next turn
+  if (state.pendingSuukaikan) {
+    triggerAbortiveDraw('四槓散了', 'Suukaikan', 'Four Kans declared by multiple players — abortive draw.');
+    return;
+  }
+  if (state.riichiDeclared.every(Boolean)) {
+    triggerAbortiveDraw('四家立直', 'Suucha Riichi', 'All four players declared 立直 — abortive draw.');
+    return;
+  }
+  if (state.melds.every(m => m.length === 0) && state.firstFourDiscards && state.firstFourDiscards.length < 4) {
+    state.firstFourDiscards.push(discardedTile.t34);
+    if (state.firstFourDiscards.length === 4 &&
+        discardedTile.t34 >= 27 && discardedTile.t34 <= 30 &&
+        state.firstFourDiscards.every(t => t === discardedTile.t34)) {
+      triggerAbortiveDraw(
+        '四風連打',
+        'Suufon Renda',
+        `Four consecutive ${TILE_META[discardedTile.t34].kanji} wind discards on Turn 1 — abortive draw.`
+      );
+      return;
+    }
+  }
+
   // Passed Ron check -> discarded tile becomes real-life awase-uchi Genbutsu for every active Riichi
   if (state.postRiichiSafe) {
     for (let r = 0; r < 4; r++) {
@@ -731,7 +814,7 @@ function resolvePostDiscard(discardedTile, fromSeat) {
 }
 
 function runBotTurn() {
-  if (state.roundOver) return;
+  if (state.roundOver || state.callEffectLock) return;
   const seat = state.currentTurn;
   if (seat === 0) return;
 
@@ -797,6 +880,11 @@ function chooseBotDiscard(seat, botHand) {
   const p = BOT_PERSONAS[seat];
   const openCount = state.melds[seat].length;
   const analysis = analyzeBotUkeire(seat, botHand, openCount);
+  const kuikaeForbid = state.kuikaeForbidden ? state.kuikaeForbidden[seat] : [];
+  if (kuikaeForbid && kuikaeForbid.length > 0) {
+    const legalOpts = analysis.options.filter(o => !kuikaeForbid.includes(o.tile.t34));
+    if (legalOpts.length > 0) analysis.options = legalOpts;
+  }
   const threats = evaluateTableThreats(seat);
   const stance = computeBotStance(seat);
   const doraList = getActiveDoraT34List();
@@ -807,7 +895,8 @@ function chooseBotDiscard(seat, botHand) {
   const maxThreat = threats.reduce((m, t) => Math.max(m, t.intensity), 0);
   const pushMargin = computePushMargin(seat, analysis.curShanten, bestOuts, totalDora, maxThreat, stance);
 
-  const playerOpenMelds = (state.melds[0] || []).length;
+  const shimochaSeat = (seat + 1) % 4;
+  const shimochaOpenMelds = (state.melds[shimochaSeat] || []).length;
   let chosenOpt = analysis.options[0] || { tile: botHand[botHand.length - 1], afterShanten: analysis.curShanten, outs: 0 };
   let chosenDanger = calcTileDanger(seat, chosenOpt.tile, threats, botHand);
 
@@ -835,8 +924,8 @@ function chooseBotDiscard(seat, botHand) {
       state.botObservedPosture[seat] = 'folding';
       if (prevPosture !== 'folding') {
         setBotSpeech(seat,
-          seat === 3 ? '"Matching safe tiles. Won’t catch me dealing in."'
-          : seat === 1 ? '"Bad EV from here — pulling back to safe tiles."'
+          p.shiboriWeight > 0 ? '"Matching safe tiles. Won’t catch me dealing in."'
+          : p.kuitanOpen ? '"Bad EV from here — pulling back to safe tiles."'
           : '"Tch… nothing worth pushing into that river."'
         );
       }
@@ -863,8 +952,8 @@ function chooseBotDiscard(seat, botHand) {
         }
       }
 
-      // Jounouchi Shibori: avoid feeding live middle/dora-adjacent tiles to Seat 0 (his shimocha) when Seat 0 is open
-      if (p.shiboriWeight > 0 && playerOpenMelds >= 1 && opt.tile.t34 < 27) {
+      // Shibori: avoid feeding live middle/dora-adjacent tiles to actual Shimocha ((seat + 1) % 4) when open
+      if (p.shiboriWeight > 0 && shimochaOpenMelds >= 1 && opt.tile.t34 < 27) {
         const num = opt.tile.t34 % 9;
         const doraAdj = doraList.some(d => Math.floor(d / 9) === Math.floor(opt.tile.t34 / 9) && Math.abs(d - opt.tile.t34) <= 2);
         if ((num >= 2 && num <= 6) || doraAdj) score -= p.shiboriWeight;
@@ -887,8 +976,8 @@ function chooseBotDiscard(seat, botHand) {
       state.botObservedPosture[seat] = 'pushing';
       if (prevPosture !== 'pushing') {
         setBotSpeech(seat,
-          seat === 2 ? '"Your Riichi doesn’t scare me. Coming straight through!"'
-          : seat === 1 ? '"Numbers say push — cutting into the threat."'
+          p.jankiRyu ? '"Your Riichi doesn’t scare me. Coming straight through!"'
+          : p.kuitanOpen ? '"Numbers say push — cutting into the threat."'
           : '"Calculated risk. Pressing forward."'
         );
       }
@@ -901,6 +990,7 @@ function chooseBotDiscard(seat, botHand) {
 }
 
 function decideBotTenpaiAction(seat, botHand, decision) {
+  const p = BOT_PERSONAS[seat];
   const { analysis, threats, stance, isFolding } = decision;
   if (state.riichiDeclared[seat] || state.melds[seat].length > 0 || state.scores[seat] < 1000) return null;
   if (state.wallRemainingCount < 4 || isFolding) return null;
@@ -911,17 +1001,17 @@ function decideBotTenpaiAction(seat, botHand, decision) {
   const doraList = getActiveDoraT34List();
   const nonFuriten = tenpaiOpts.filter(o => !o.isFuritenWait);
   const pool = nonFuriten.length > 0 ? nonFuriten : tenpaiOpts;
-  if (pool[0].isFuritenWait && seat !== 2) return null; // Only Mutou ever considers desperate Furiten Riichi
+  if (pool[0].isFuritenWait && !p.jankiRyu) return null; // Only Janki-ryū ever considers desperate Furiten Riichi
 
   pool.sort((a, b) => {
     const dA = calcTileDanger(seat, a.tile, threats, botHand);
     const dB = calcTileDanger(seat, b.tile, threats, botHand);
-    if (seat === 2) {
+    if (p.jankiRyu) {
       const doraA = countDoraInTiles(botHand.filter(t => t.uid !== a.tile.uid), doraList);
       const doraB = countDoraInTiles(botHand.filter(t => t.uid !== b.tile.uid), doraList);
       return (doraB * 8 + b.outs) - (doraA * 8 + a.outs);
     }
-    const riskW = seat === 3 ? 0.35 : 0.15;
+    const riskW = p.shiboriWeight > 0 ? 0.35 : 0.15;
     return (b.outs - dB * riskW) - (a.outs - dA * riskW);
   });
 
@@ -932,22 +1022,22 @@ function decideBotTenpaiAction(seat, botHand, decision) {
 
   let wantsRiichi = false;
   if (!yakuInfo.hasConfirmedYaku) {
-    // Riichi-only Tenpai: must Riichi to Ron unless ultra-thin & unsafe for Jounouchi
+    // Riichi-only Tenpai: must Riichi to Ron unless ultra-thin & unsafe for defensive persona
     wantsRiichi = !best.isFuritenWait && state.wallRemainingCount >= 6;
-    if (seat === 3 && ((best.outs <= 2 && state.wallRemainingCount <= 12) || (maxThreat >= 0.85 && best.outs <= 3))) {
+    if (p.shiboriWeight > 0 && ((best.outs <= 2 && state.wallRemainingCount <= 12) || (maxThreat >= 0.85 && best.outs <= 3))) {
       wantsRiichi = false;
     }
-  } else if (seat === 2) {
-    // Mutou slams Riichi for Ura-Dora + Ippatsu unless already holding Haneman+ while leading 1st late
+  } else if (p.jankiRyu) {
+    // Janki-ryū slams Riichi for Ura-Dora + Ippatsu unless already holding Haneman+ while leading 1st late
     const skipHugeLead = stance.mode === 'LEAD_CONTROL' && yakuInfo.avgHan >= 6 && state.wallRemainingCount <= 14;
     wantsRiichi = !skipHugeLead && state.wallRemainingCount >= 6;
-  } else if (seat === 1) {
-    // Takahashi mixes Damaten when guarding 1st or facing late threats
+  } else if (p.kuitanOpen) {
+    // Tempo persona mixes Damaten when guarding 1st or facing late threats
     if (stance.mode === 'LEAD_CONTROL' && yakuInfo.avgHan >= 2) wantsRiichi = false;
     else if (state.wallRemainingCount <= 10 || (maxThreat >= 0.85 && best.outs <= 4)) wantsRiichi = false;
     else wantsRiichi = (best.outs >= 5 || yakuInfo.avgHan === 1 || stance.mode === 'COMEBACK_HUNT');
   } else {
-    // Jounouchi loves Damaten traps on narrow waits, 3+ han stealth hands, late wall, or big leads
+    // Defensive persona loves Damaten traps on narrow waits, 3+ han stealth hands, late wall, or big leads
     if (best.outs <= 5 || yakuInfo.avgHan >= 3 || state.wallRemainingCount <= 14 || maxThreat >= 0.65 || stance.mode === 'LEAD_CONTROL') {
       wantsRiichi = false;
     } else {
@@ -959,7 +1049,7 @@ function decideBotTenpaiAction(seat, botHand, decision) {
 }
 
 function continueBotTurnAfterDraw(seat, drawn) {
-  if (state.roundOver || state.currentTurn !== seat) return;
+  if (state.roundOver || state.callEffectLock || state.currentTurn !== seat) return;
   const botHand = state.hands[seat];
 
   if (canSeatWin(seat, null, true, false)) {
@@ -968,13 +1058,23 @@ function continueBotTurnAfterDraw(seat, drawn) {
     return;
   }
 
+  // Bot Kyuushu Kyuuhai (九種九牌): abort draw on 9 unique terminals/honors (keep pushing Kokushi at 10+)
+  if (typeof canDeclareKyuushuKyuuhai === 'function' && canDeclareKyuushuKyuuhai(seat)) {
+    const uniqueTerms = new Set(botHand.filter(t => t.term).map(t => t.t34));
+    if (uniqueTerms.size < 10) {
+      triggerAbortiveDraw('九種九牌', 'Kyuushu Kyuuhai', `${PLAYER_NAMES[seat]} declared 9+ unique terminals/honors on opening draw.`);
+      return;
+    }
+  }
+
   const anyOpponentRiichi = state.riichiDeclared.some((r, i) => i !== seat && r);
 
   // Smart Kan Restraint: NEVER call Ankan/Kakan when an opponent is already in Riichi!
   if (!state.riichiDeclared[seat] && !anyOpponentRiichi && state.kanCount < 4 && drawQueue.length > 0) {
+    const p = BOT_PERSONAS[seat];
     const openCount = state.melds[seat].length;
     const curShanten = calcShanten(tilesToCounts(botHand), openCount);
-    const canKanNow = seat === 2 ? curShanten <= 2 : seat === 1 ? curShanten <= 1 : (curShanten <= 1 && state.wallRemainingCount >= 16);
+    const canKanNow = p.jankiRyu ? curShanten <= 2 : p.kuitanOpen ? curShanten <= 1 : (curShanten <= 1 && state.wallRemainingCount >= 16);
 
     if (canKanNow) {
       const hCounts = tilesToCounts(botHand);
@@ -984,17 +1084,53 @@ function continueBotTurnAfterDraw(seat, drawn) {
           testCounts[t] = 0;
           const afterAnkanShanten = calcShanten(testCounts, openCount + 1);
           if (afterAnkanShanten <= curShanten) {
-            state.melds[seat].push({ type: 'ankan', tiles: takeFromHand(botHand, t, 4) });
+            const ankanTiles = takeFromHand(botHand, t, 4);
+            state.melds[seat].push({ type: 'ankan', tiles: ankanTiles });
+            const meldIdx = state.melds[seat].length - 1;
             state.ippatsuEligible = [false, false, false, false];
-            audioEngine.play('clack', 0.85);
             setBotSpeech(seat, `"暗槓! Closed Kan on ${TILE_META[t].kanji}. New Dora in play."`);
-            finishBotKan(seat);
+
+            playSmallCallFx(seat, 'ankan', ankanTiles[0], meldIdx, {
+              onComplete: () => {
+                if (state.roundOver) return;
+                // Check Kokushi Chankan (国士無双 槍槓) off Ankan
+                if (typeof findKokushiChankanSeat === 'function') {
+                  const chankanTile = { uid: 9000 + t, t34: t, isAka: false, ...TILE_META[t] };
+                  const kSeat = findKokushiChankanSeat(seat, t);
+                  if (kSeat === 0) {
+                    state.pendingAction = { tile: chankanTile, fromSeat: seat, isChankan: true, isKokushiAnkan: true, canRon: true };
+                    const actionBar = document.getElementById('action-call-bar');
+                    const btnSlot = document.getElementById('action-call-buttons');
+                    const promptEl = document.getElementById('action-call-prompt');
+                    promptEl.innerHTML = `⚡ <strong>国士無双 槍槓!</strong> Rob ${PLAYER_NAMES[seat]}'s Ankan on <strong>${chankanTile.kanji}</strong>!`;
+                    btnSlot.innerHTML = `
+                      <button onclick="executePlayerRon()" class="px-3 py-1 rounded-[2px] bg-emerald-500 text-black font-extrabold text-xs hover:bg-emerald-400">
+                        ⚡ 槍槓ロン CHANKAN RON! (${chankanTile.kanji})
+                      </button>
+                      <button onclick="passChankanInterrupt(${seat})" class="px-2.5 py-1 rounded-[2px] bg-white/15 text-white font-semibold text-xs hover:bg-white/25">
+                        Pass
+                      </button>
+                    `;
+                    actionBar.classList.remove('hidden');
+                    return;
+                  } else if (kSeat >= 1) {
+                    setBotSpeech(kSeat, `"国士無双 槍槓! Robbing ${chankanTile.kanji} off the Ankan!"`);
+                    state.hands[kSeat].push(chankanTile);
+                    state.isChankanWin = true;
+                    claimWin(kSeat, false, seat);
+                    return;
+                  }
+                }
+                finishBotKan(seat);
+              }
+            });
             return;
           }
         }
       }
 
-      for (const m of state.melds[seat]) {
+      for (let mIdx = 0; mIdx < state.melds[seat].length; mIdx++) {
+        const m = state.melds[seat][mIdx];
         if (m.type === 'pon') {
           const ponT34 = m.tiles[0].t34;
           const fourthIdx = botHand.findIndex(t => t.t34 === ponT34);
@@ -1003,41 +1139,42 @@ function continueBotTurnAfterDraw(seat, drawn) {
             m.type = 'kakan';
             m.tiles.push(addedTile);
             state.ippatsuEligible = [false, false, false, false];
-            audioEngine.play('clack', 0.85);
             setBotSpeech(seat, `"加槓! Added Kan on ${TILE_META[ponT34].kanji}."`);
-            syncDomHud();
-            requestTableRedraw();
 
-            for (let step = 1; step <= 3; step++) {
-              const other = (seat + step) % 4;
-              if (canSeatWin(other, addedTile, false, true)) {
-                if (other === 0) {
-                  state.pendingAction = { tile: addedTile, fromSeat: seat, isChankan: true, canRon: true };
-                  const actionBar = document.getElementById('action-call-bar');
-                  const btnSlot = document.getElementById('action-call-buttons');
-                  const promptEl = document.getElementById('action-call-prompt');
-                  promptEl.innerHTML = `⚡ <strong>槍槓 CHANKAN!</strong> Rob ${PLAYER_NAMES[seat]}'s Kan on <strong>${addedTile.kanji}</strong>!`;
-                  btnSlot.innerHTML = `
-                    <button onclick="executePlayerRon()" class="px-3 py-1 rounded-lg bg-emerald-500 text-black font-extrabold text-xs shadow hover:bg-emerald-400">
-                      ⚡ 槍槓ロン CHANKAN RON! (${addedTile.kanji})
-                    </button>
-                    <button onclick="passChankanInterrupt(${seat})" class="px-2.5 py-1 rounded-lg bg-white/15 text-white font-semibold text-xs hover:bg-white/25">
-                      Pass
-                    </button>
-                  `;
-                  actionBar.classList.remove('hidden');
-                  return;
-                } else {
-                  setBotSpeech(other, `"槍槓 CHANKAN! Robbing ${addedTile.kanji}!"`);
-                  state.hands[other].push(addedTile);
-                  state.isChankanWin = true;
-                  claimWin(other, false, seat);
-                  return;
+            playSmallCallFx(seat, 'kakan', addedTile, mIdx, {
+              onComplete: () => {
+                if (state.roundOver) return;
+                for (let step = 1; step <= 3; step++) {
+                  const other = (seat + step) % 4;
+                  if (canSeatWin(other, addedTile, false, true)) {
+                    if (other === 0) {
+                      state.pendingAction = { tile: addedTile, fromSeat: seat, isChankan: true, canRon: true };
+                      const actionBar = document.getElementById('action-call-bar');
+                      const btnSlot = document.getElementById('action-call-buttons');
+                      const promptEl = document.getElementById('action-call-prompt');
+                      promptEl.innerHTML = `⚡ <strong>槍槓 CHANKAN!</strong> Rob ${PLAYER_NAMES[seat]}'s Kan on <strong>${addedTile.kanji}</strong>!`;
+                      btnSlot.innerHTML = `
+                        <button onclick="executePlayerRon()" class="px-3 py-1 rounded-[2px] bg-emerald-500 text-black font-extrabold text-xs shadow hover:bg-emerald-400">
+                          ⚡ 槍槓ロン CHANKAN RON! (${addedTile.kanji})
+                        </button>
+                        <button onclick="passChankanInterrupt(${seat})" class="px-2.5 py-1 rounded-[2px] bg-white/15 text-white font-semibold text-xs hover:bg-white/25">
+                          Pass
+                        </button>
+                      `;
+                      actionBar.classList.remove('hidden');
+                      return;
+                    } else {
+                      setBotSpeech(other, `"槍槓 CHANKAN! Robbing ${addedTile.kanji}!"`);
+                      state.hands[other].push(addedTile);
+                      state.isChankanWin = true;
+                      claimWin(other, false, seat);
+                      return;
+                    }
+                  }
                 }
+                finishBotKan(seat);
               }
-            }
-
-            finishBotKan(seat);
+            });
             return;
           }
         }
@@ -1067,9 +1204,10 @@ function continueBotTurnAfterDraw(seat, drawn) {
       state.riichiSticks += 1;
       chosen = tenpaiPlan.tile;
       botDeclaringRiichi = true;
+      const p = BOT_PERSONAS[seat];
       setBotSpeech(seat,
-        seat === 2 ? '"立直 RIICHI! Come try your luck!"'
-        : seat === 1 ? '"立直 RIICHI. Clean and on schedule."'
+        p.jankiRyu ? '"立直 RIICHI! Come try your luck!"'
+        : p.kuitanOpen ? '"立直 RIICHI. Clean and on schedule."'
         : '"立直 RIICHI. Let’s see what slips."'
       );
     } else if (tenpaiPlan && !tenpaiPlan.declareRiichi) {
@@ -1096,8 +1234,40 @@ function continueBotTurnAfterDraw(seat, drawn) {
     state.tempFuriten[seat] = false;
     state.tempFuritenTile[seat] = null;
   }
+  if (state.kuikaeForbidden) state.kuikaeForbidden[seat] = [];
   syncDomHud();
   requestTableRedraw();
+
+  if (botDeclaringRiichi) {
+    let bannerDone = false;
+    let discardDone = false;
+    const finishBotRiichi = () => {
+      if (!bannerDone || !discardDone || state.roundOver) return;
+      setCallEffectLock(false);
+      syncDomHud();
+      requestTableRedraw();
+      resolvePostDiscard(discarded, seat);
+    };
+    setCallEffectLock(true);
+    if (typeof triggerFigurineAction === 'function') triggerFigurineAction('dance', 3840);
+    animateRiichiStickDrop(seat, () => {
+      if (state.roundOver) return;
+      scheduleCallFxTimer(() => {
+        if (state.roundOver) return;
+        playBigMomentBanner(
+          'riichi',
+          [{ seat, name: PLAYER_NAMES[seat] }],
+          state.doubleRiichi[seat] ? 'ダブル立直' : 'RIICHI',
+          { durationMs: 2500, keepLock: true, onComplete: () => { bannerDone = true; finishBotRiichi(); } }
+        );
+      }, 800);
+    });
+    animateTileDiscard(seat, discarded, realIdx, initialLen, true, () => {
+      discardDone = true;
+      finishBotRiichi();
+    });
+    return;
+  }
 
   animateTileDiscard(seat, discarded, realIdx, initialLen, botDeclaringRiichi, () => {
     syncDomHud();

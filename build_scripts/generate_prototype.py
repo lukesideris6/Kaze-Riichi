@@ -122,7 +122,7 @@ script_code = r'''<!DOCTYPE html>
     <div class="bg-[#051c13]/90 border border-emerald-500/30 rounded-xl px-3 py-1.5 shadow-lg flex flex-wrap items-center justify-between gap-2 text-white">
       <div class="flex items-center gap-2">
         <span class="text-xs font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
-          <span>🀄 Hand Presets:</span>
+          <span>Hand Presets:</span>
         </span>
         <div class="flex flex-wrap items-center gap-1.5">
           <button onclick="startNewHand('random')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-950/80 text-emerald-200 border border-emerald-500/40 hover:bg-emerald-800 transition shadow">

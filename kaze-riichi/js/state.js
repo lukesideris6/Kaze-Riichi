@@ -73,7 +73,7 @@ function renderPhotoTile2D(tile, size = 'md', extraClasses = '', onClickJs = '')
   const posX = (col / (PHOTO_COLS - 1)) * 100;
   const posY = (row / (PHOTO_ROWS - 1)) * 100;
   const dims = size === 'sm'
-    ? 'w-7 h-10 rounded-md border-b-2'
+    ? 'w-7 h-10 rounded-[2px] border-b-2'
     : size === 'lg'
     ? 'w-11 h-15 rounded-lg border-b-4'
     : 'w-9 h-13 rounded-lg border-b-3';
@@ -132,14 +132,14 @@ const tweenGroup = {
 // -------------------------------------------------------------------------
 // 8. GAMEPLAY STATE, PERSONAS & COMPLETE PHYSICAL WALLS & DISCARDS
 // -------------------------------------------------------------------------
-const PLAYER_NAMES = ['YOU', 'Takahashi', 'Mutou', 'Jounouchi'];
 const BOT_TURN_GAP_MS = 320;
 const BOT_POST_DRAW_DELAY_MS = 460;
 const BOT_POST_CALL_DELAY_MS = 460;
 const JANKI_SNAP_DELAY_MS = 1200; // Signature crisp ~1.2s Janki-ryū snap-discard cadence
 
-const BOT_PERSONAS = {
-  1: {
+const BOT_CHARACTERS = {
+  takahashi: {
+    id: 'takahashi',
     name: 'Takahashi',
     color: 'sky',
     windBg: 'bg-sky-900',
@@ -153,7 +153,8 @@ const BOT_PERSONAS = {
     safeBufferCount: 0, shiboriWeight: 0,
     pushBase: 0.0, safetyBase: 1.0, riichiMinLiveOuts: 5, damaWhenLeadHan: 2, alwaysRiichiClosed: false
   },
-  2: {
+  mutou: {
+    id: 'mutou',
     name: 'Mutou',
     color: 'rose',
     windBg: 'bg-rose-900',
@@ -168,7 +169,8 @@ const BOT_PERSONAS = {
     safeBufferCount: 0, shiboriWeight: 0,
     pushBase: 0.38, safetyBase: 0.58, riichiMinLiveOuts: 1, damaWhenLeadHan: 5, alwaysRiichiClosed: true
   },
-  3: {
+  jounouchi: {
+    id: 'jounouchi',
     name: 'Jounouchi',
     color: 'emerald',
     windBg: 'bg-emerald-800',
@@ -184,7 +186,69 @@ const BOT_PERSONAS = {
   }
 };
 
+// 8 selectable 3D tile back (spine) colors
+const TILE_BACK_COLORS = [
+  { id: 'gold',      name: 'Gold',             hex: '#fab93d', rgb: [0.98, 0.73, 0.24] },
+  { id: 'amos_blue', name: 'AMOS Tiles Blue',  hex: '#1d63b8', rgb: [0.11, 0.39, 0.72] },
+  { id: 'black',     name: 'Binchotan Black',  hex: '#1f2328', rgb: [0.12, 0.14, 0.16] },
+  { id: 'silver',    name: 'Shirogane Silver', hex: '#c7cfd6', rgb: [0.78, 0.81, 0.84] },
+  { id: 'red',       name: 'Kani Red',         hex: '#c83228', rgb: [0.78, 0.20, 0.16] },
+  { id: 'green',     name: 'Green Ringo',      hex: '#3fa34d', rgb: [0.25, 0.64, 0.30] },
+  { id: 'pink',      name: 'Ume Hot Pink',     hex: '#ec3f92', rgb: [0.93, 0.25, 0.57] },
+  { id: 'purple',    name: 'Shikon Purple',    hex: '#6b3fa0', rgb: [0.42, 0.25, 0.63] }
+];
+
+const _savedPlayerName = (() => {
+  try {
+    const v = localStorage.getItem('kaze_player_name');
+    return (v && v.trim()) ? v.trim().slice(0, 16) : 'YOU';
+  } catch (_) {
+    return 'YOU';
+  }
+})();
+const _savedTileBack = (() => {
+  try {
+    const id = localStorage.getItem('kaze_tile_back');
+    return TILE_BACK_COLORS.find(c => c.id === id) || TILE_BACK_COLORS[0];
+  } catch (_) {
+    return TILE_BACK_COLORS[0];
+  }
+})();
+
+// Seat-indexed globals kept in sync with state.seatCharacters
+const PLAYER_NAMES = [_savedPlayerName, 'Takahashi', 'Mutou', 'Jounouchi'];
+const BOT_PERSONAS = { 1: BOT_CHARACTERS.takahashi, 2: BOT_CHARACTERS.mutou, 3: BOT_CHARACTERS.jounouchi };
+
+function syncSeatPersonaMaps() {
+  const chars = (typeof state !== 'undefined' && Array.isArray(state.seatCharacters))
+    ? state.seatCharacters
+    : ['you', 'takahashi', 'mutou', 'jounouchi'];
+  PLAYER_NAMES[0] = (typeof state !== 'undefined' && state.playerName) ? state.playerName : _savedPlayerName;
+  for (let s = 1; s <= 3; s++) {
+    const cid = chars[s] || (s === 1 ? 'takahashi' : s === 2 ? 'mutou' : 'jounouchi');
+    const p = BOT_CHARACTERS[cid] || BOT_CHARACTERS.takahashi;
+    BOT_PERSONAS[s] = p;
+    PLAYER_NAMES[s] = p.name;
+  }
+}
+
+function shuffleBotSeats() {
+  const ids = ['takahashi', 'mutou', 'jounouchi'];
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+  }
+  state.seatCharacters = ['you', ids[0], ids[1], ids[2]];
+  syncSeatPersonaMaps();
+  if (typeof renderHudTemplates === 'function') renderHudTemplates();
+}
+
 const state = {
+  playerName: _savedPlayerName,
+  tileBackId: _savedTileBack.id,
+  seatCharacters: ['you', 'takahashi', 'mutou', 'jounouchi'],
+  multiRonMode: false,
+  akaDoraEnabled: true,
   fovDeg: 24,
   pitchDeg: 43,
   yawDeg: 0,
@@ -197,7 +261,7 @@ const state = {
   tableStyle: 'classic',
   bgStyle: 'vapor', // 'classic' | 'rex3'
   feltColor: [0.065, 0.40, 0.23],
-  spineColor: [0.98, 0.73, 0.24],
+  spineColor: _savedTileBack.rgb.slice(),
   dealerSeat: undefined, // Initialized via dice roll
   roundWind: '東',
   subRound: 1, // 1=東一局, 2=東二局, 3=東三局, 4=東四局
@@ -234,8 +298,19 @@ const state = {
   tempFuriten: [false, false, false, false],
   tempFuritenTile: [null, null, null, null],
   riichiFuriten: [false, false, false, false],
-  riichiFuritenTile: [null, null, null, null]
+  riichiFuritenTile: [null, null, null, null],
+  kuikaeForbidden: [[], [], [], []],
+  firstFourDiscards: [],
+  pendingSuukaikan: false,
+  pao: [null, null, null, null],
+  discardWasCalled: [false, false, false, false],
+  callEffectLock: false,
+  meldSlamAnims: {},
+  riichiStickAnims: [null, null, null, null],
+  dustParticles: [],
+  hatchFlipProgress: 1.0
 };
+syncSeatPersonaMaps();
 
 // -------------------------------------------------------------------------
 // PHYSICAL TABLE WALL CONSTANTS & DATA STRUCTURES (GLOBAL SCOPE)
